@@ -15,6 +15,7 @@ interface TransformPopoverProps {
   hasImage: boolean;
   transform: ImageTransform;
   backgroundColor: string;
+  onStartGesture: () => void;
   onChangeTransform: (patch: Partial<ImageTransform>) => void;
   onRemoveImage: () => void;
   onChangeBackground: (hex: string) => void;
@@ -25,6 +26,7 @@ export function TransformPopover({
   hasImage,
   transform,
   backgroundColor,
+  onStartGesture,
   onChangeTransform,
   onRemoveImage,
   onChangeBackground,
@@ -50,7 +52,10 @@ export function TransformPopover({
           <button
             type="button"
             disabled={!hasImage}
-            onClick={() => onChangeTransform({ ...DEFAULT_IMAGE_TRANSFORM })}
+            onClick={() => {
+              onStartGesture();
+              onChangeTransform({ ...DEFAULT_IMAGE_TRANSFORM });
+            }}
             aria-label="Reset transform"
             title="Reset"
             className="flex h-7 w-7 items-center justify-center rounded-full text-zinc-300 transition hover:bg-white/10 hover:text-white disabled:opacity-30"
@@ -91,6 +96,8 @@ export function TransformPopover({
             step={0.01}
             disabled={!hasImage}
             value={transform.scale}
+            onPointerDown={onStartGesture}
+            onKeyDown={onStartGesture}
             onChange={(e) => onChangeTransform({ scale: Number(e.target.value) })}
             className="h-1.5 w-full cursor-pointer appearance-none rounded-full bg-white/15 accent-purple-400 disabled:opacity-40"
           />
@@ -108,6 +115,8 @@ export function TransformPopover({
             step={1}
             disabled={!hasImage}
             value={transform.rotationDeg}
+            onPointerDown={onStartGesture}
+            onKeyDown={onStartGesture}
             onChange={(e) => onChangeTransform({ rotationDeg: Number(e.target.value) })}
             className="h-1.5 w-full cursor-pointer appearance-none rounded-full bg-white/15 accent-purple-400 disabled:opacity-40"
           />

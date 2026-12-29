@@ -52,9 +52,10 @@ export async function exportPdf(
     pdfBytes.byteOffset + pdfBytes.byteLength,
   ) as ArrayBuffer;
   const pdfBlob = new Blob([pdfBuffer], { type: 'application/pdf' });
+  const suffix = state.viewMode === 'tile' ? '-tiled' : '';
   const filename = render.fallbackUsed
-    ? `penta-symmetry-11x11-${effectiveDpi}dpi.pdf`
-    : 'penta-symmetry-11x11-350dpi.pdf';
+    ? `penta-symmetry${suffix}-11x11-${effectiveDpi}dpi.pdf`
+    : `penta-symmetry${suffix}-11x11-350dpi.pdf`;
 
   triggerBlobDownload(pdfBlob, filename);
   onProgress?.(1);

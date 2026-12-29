@@ -107,9 +107,10 @@ export async function exportPsd(
       const arrayBuffer = writePsd(psd, { generateThumbnail: false });
       const blob = new Blob([arrayBuffer], { type: 'image/vnd.adobe.photoshop' });
       const fallbackUsed = size !== EXPORT_PX;
+      const suffix = state.viewMode === 'tile' ? '-tiled' : '';
       const filename = fallbackUsed
-        ? `penta-symmetry-11x11-${effectiveDpi}dpi.psd`
-        : 'penta-symmetry-11x11-350dpi.psd';
+        ? `penta-symmetry${suffix}-11x11-${effectiveDpi}dpi.psd`
+        : `penta-symmetry${suffix}-11x11-350dpi.psd`;
 
       triggerBlobDownload(blob, filename);
       onProgress?.(1);

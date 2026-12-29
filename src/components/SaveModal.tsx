@@ -46,22 +46,22 @@ export function SaveModal({ previewUrl, cloudActive, saving, onClose, onSave }: 
           <div className="flex items-center gap-2">
             <h2 className="text-sm font-semibold text-white">Save</h2>
             <span className="rounded-full border border-white/10 bg-white/5 px-2 py-0.5 text-[10px] text-zinc-300">
-              {cloudActive ? 'Cloud' : 'Local'}
+              {cloudActive ? 'Account' : 'This browser'}
             </span>
           </div>
           <div className="flex items-center gap-1.5">
             <InfoPopover
               placement="bottom"
-              title="Saving"
+              title="Save & Publish"
               items={
                 cloudActive
                   ? [
-                      'Saves preview & textures to your Firebase account.',
-                      'Public patterns appear in the community gallery.',
+                      'Sign in to save your designs and publish them on the site.',
+                      'Public designs appear in the community gallery.',
                     ]
                   : [
-                      'Firebase is not configured; saved locally in this browser (IndexedDB).',
-                      'Sign in after configuring env keys to publish globally.',
+                      'Your design saves right in this browser for now.',
+                      'Sign in once enabled to save online and publish on the site.',
                     ]
               }
             />
@@ -121,7 +121,13 @@ export function SaveModal({ previewUrl, cloudActive, saving, onClose, onSave }: 
           disabled={saving || !previewUrl}
           className="w-full rounded-xl bg-white py-2.5 text-sm font-medium text-zinc-950 transition hover:bg-zinc-200 disabled:opacity-50"
         >
-          {saving ? 'Saving…' : 'Save'}
+          {saving
+            ? 'Saving…'
+            : cloudActive
+              ? isPublic
+                ? 'Save & Publish'
+                : 'Save Private'
+              : 'Save'}
         </button>
       </form>
     </div>

@@ -1,8 +1,8 @@
 'use client';
 
 import { useCallback, useEffect, useRef, useState } from 'react';
-import { renderSymmetryPattern } from '@/lib/engine/renderer';
-import type { ImageTransform, StudioState } from '@/lib/engine/types';
+import { renderSymmetryPattern, stampTiledSurface } from '@/lib/engine/renderer';
+import type { ImageTransform, StudioState, TileSettings } from '@/lib/engine/types';
 import type { SectionId } from '@/lib/geometry/constants';
 import { FUNDAMENTAL_DOMAINS } from '@/lib/geometry/domains';
 import { hitTestSection } from '@/lib/geometry/symmetry';
@@ -11,6 +11,8 @@ interface StudioCanvasProps {
   state: StudioState;
   onSelectSection: (id: SectionId) => void;
   onUpdateTransform: (id: SectionId, patch: Partial<ImageTransform>) => void;
+  onUpdateTile: (patch: Partial<TileSettings>) => void;
+  onGestureStart: () => void;
   onDropImage: (id: SectionId, file: File) => void;
 }
 
@@ -18,9 +20,15 @@ export function StudioCanvas({
   state,
   onSelectSection,
   onUpdateTransform,
+  onUpdateTile,
+  onGestureStart,
   onDropImage,
 }: StudioCanvasProps) {
   const canvasRef = useRef<HTMLCanvasElement>(null);
+  const tileCacheRef = useRef<{ canvas: HTMLCanvasElement; key: string } | null>(null);
+  const assetIdsRef = useRef<WeakMap<object, number>>(new WeakMap());
+  const nextAssetIdRef = useRef(1);
+
   const stateRef = useRef(state);
   stateRef.current = state;
 
@@ -29,18 +37,85 @@ export function StudioCanvas({
 
   const dragRef = useRef<{
     pointerId: number;
+    mode: 'compose' | 'tile';
     section: SectionId;
     startX: number;
     startY: number;
     startOffsetX: number;
     startOffsetY: number;
     moved: boolean;
+    capturedHistory: boolean;
   } | null>(null);
 
   const pointersRef = useRef<Map<number, { x: number; y: number }>>(new Map());
-  const pinchStartRef = useRef<{ distance: number; scale: number; section: SectionId } | null>(null);
+  const pinchStartRef = useRef<{
+    mode: 'compose' | 'tile';
+    distance: number;
+    scale: number;
+    section: SectionId;
+  } | null>(null);
+  const wheelGestureRef = useRef<{ active: boolean; timer: number | null }>({
+    active: false,
+    timer: null,
+  });
 
   const [dragHoverSection, setDragHoverSection] = useState<SectionId | null>(null);
+
+  const getAssetCacheId = (obj: object | null): number => {
+    if (!obj) return 0;
+    let id = assetIdsRef.current.get(obj);
+    if (!id) {
+      id = nextAssetIdRef.current++;
+      assetIdsRef.current.set(obj, id);
+    }
+    return id;
+  };
+
+  const getOrRenderTileCanvas = useCallback(
+    (current: StudioState, width: number, height: number, dpr: number): HTMLCanvasElement => {
+      const tileDisplayPx = Math.min(width, height) * current.tile.scale;
+      // Quantize resolution buckets slightly so smooth scaling stays silky 60fps.
+      const desired = Math.min(1024, Math.max(256, Math.ceil((tileDisplayPx * dpr) / 128) * 128));
+      const parts: string[] = [String(desired), current.backgroundColor];
+      for (const id of ['purple', 'gold', 'red', 'teal'] as const) {
+        const s = current.sections[id];
+        parts.push(
+          `${getAssetCacheId(s.asset)}:${s.transform.offsetX.toFixed(3)}:${s.transform.offsetY.toFixed(3)}:${s.transform.scale.toFixed(3)}:${s.transform.rotationDeg.toFixed(1)}`,
+        );
+      }
+      const key = parts.join('|');
+
+      if (tileCacheRef.current && tileCacheRef.current.key === key) {
+        return tileCacheRef.current.canvas;
+      }
+
+      const off = tileCacheRef.current?.canvas ?? document.createElement('canvas');
+      if (off.width !== desired || off.height !== desired) {
+        off.width = desired;
+        off.height = desired;
+      }
+      const ctx = off.getContext('2d');
+      if (ctx) {
+        ctx.imageSmoothingEnabled = true;
+        ctx.imageSmoothingQuality = 'high';
+        renderSymmetryPattern(ctx, {
+          width: desired,
+          height: desired,
+          state: current,
+          showGuides: false,
+          showEmptyTints: true,
+          highlightActive: false,
+          originX: desired / 2,
+          originY: desired / 2,
+          scale: desired / 2,
+        });
+      }
+
+      tileCacheRef.current = { canvas: off, key };
+      return off;
+    },
+    [],
+  );
 
   const draw = useCallback(() => {
     const canvas = canvasRef.current;
@@ -48,20 +123,30 @@ export function StudioCanvas({
     const ctx = canvas.getContext('2d');
     if (!ctx) return;
 
+    const current = stateRef.current;
     const { width, height, dpr } = sizeRef.current;
     ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
     ctx.imageSmoothingEnabled = true;
     ctx.imageSmoothingQuality = 'high';
 
+    if (current.viewMode === 'tile') {
+      const tileSurface = getOrRenderTileCanvas(current, width, height, dpr);
+      stampTiledSurface(ctx, tileSurface, width, height, current.tile, {
+        backgroundColor: current.backgroundColor,
+        showTileBorders: current.showGuides,
+      });
+      return;
+    }
+
     renderSymmetryPattern(ctx, {
       width,
       height,
-      state: stateRef.current,
-      showGuides: stateRef.current.showGuides,
+      state: current,
+      showGuides: current.showGuides,
       showEmptyTints: true,
       highlightActive: true,
     });
-  }, []);
+  }, [getOrRenderTileCanvas]);
 
   const scheduleDraw = useCallback(() => {
     if (rafRef.current !== null) return;
@@ -95,11 +180,21 @@ export function StudioCanvas({
     ro.observe(canvas);
     window.addEventListener('orientationchange', syncSize);
 
+    const wheelGesture = wheelGestureRef.current;
+
     return () => {
       ro.disconnect();
       window.removeEventListener('orientationchange', syncSize);
       if (rafRef.current !== null) {
         window.cancelAnimationFrame(rafRef.current);
+      }
+      if (wheelGesture.timer !== null) {
+        window.clearTimeout(wheelGesture.timer);
+      }
+      if (tileCacheRef.current) {
+        tileCacheRef.current.canvas.width = 0;
+        tileCacheRef.current.canvas.height = 0;
+        tileCacheRef.current = null;
       }
     };
   }, [scheduleDraw]);
@@ -118,16 +213,44 @@ export function StudioCanvas({
     e.currentTarget.setPointerCapture(e.pointerId);
     pointersRef.current.set(e.pointerId, { x: e.clientX, y: e.clientY });
 
+    const current = stateRef.current;
+
     if (pointersRef.current.size === 2) {
       const pts = Array.from(pointersRef.current.values());
       const dist = Math.hypot(pts[0].x - pts[1].x, pts[0].y - pts[1].y);
-      const section = stateRef.current.activeSection;
-      pinchStartRef.current = {
-        distance: Math.max(10, dist),
-        scale: stateRef.current.sections[section].transform.scale,
-        section,
-      };
+      onGestureStart();
+      if (current.viewMode === 'tile') {
+        pinchStartRef.current = {
+          mode: 'tile',
+          distance: Math.max(10, dist),
+          scale: current.tile.scale,
+          section: current.activeSection,
+        };
+      } else {
+        const section = current.activeSection;
+        pinchStartRef.current = {
+          mode: 'compose',
+          distance: Math.max(10, dist),
+          scale: current.sections[section].transform.scale,
+          section,
+        };
+      }
       dragRef.current = null;
+      return;
+    }
+
+    if (current.viewMode === 'tile') {
+      dragRef.current = {
+        pointerId: e.pointerId,
+        mode: 'tile',
+        section: current.activeSection,
+        startX: e.clientX,
+        startY: e.clientY,
+        startOffsetX: current.tile.offsetX,
+        startOffsetY: current.tile.offsetY,
+        moved: false,
+        capturedHistory: false,
+      };
       return;
     }
 
@@ -135,15 +258,17 @@ export function StudioCanvas({
     const hit = hitTestSection(norm.x, norm.y);
     onSelectSection(hit);
 
-    const active = stateRef.current.sections[hit];
+    const active = current.sections[hit];
     dragRef.current = {
       pointerId: e.pointerId,
+      mode: 'compose',
       section: hit,
       startX: e.clientX,
       startY: e.clientY,
       startOffsetX: active.transform.offsetX,
       startOffsetY: active.transform.offsetY,
       moved: false,
+      capturedHistory: false,
     };
   };
 
@@ -154,11 +279,14 @@ export function StudioCanvas({
     if (pointersRef.current.size === 2 && pinchStartRef.current) {
       const pts = Array.from(pointersRef.current.values());
       const dist = Math.hypot(pts[0].x - pts[1].x, pts[0].y - pts[1].y);
-      const nextScale = Math.max(
-        0.35,
-        Math.min(4, pinchStartRef.current.scale * (dist / pinchStartRef.current.distance)),
-      );
-      onUpdateTransform(pinchStartRef.current.section, { scale: nextScale });
+      const ratio = dist / pinchStartRef.current.distance;
+      if (pinchStartRef.current.mode === 'tile') {
+        const nextScale = Math.max(0.15, Math.min(1.0, pinchStartRef.current.scale * ratio));
+        onUpdateTile({ scale: nextScale });
+      } else {
+        const nextScale = Math.max(0.35, Math.min(4, pinchStartRef.current.scale * ratio));
+        onUpdateTransform(pinchStartRef.current.section, { scale: nextScale });
+      }
       return;
     }
 
@@ -169,10 +297,29 @@ export function StudioCanvas({
     if (!drag.moved && Math.hypot(dx, dy) < 3) return;
     drag.moved = true;
 
+    const { width, height } = sizeRef.current;
+
+    if (drag.mode === 'tile') {
+      if (!drag.capturedHistory) {
+        drag.capturedHistory = true;
+        onGestureStart();
+      }
+      const tilePx = Math.max(24, Math.min(width, height) * stateRef.current.tile.scale);
+      onUpdateTile({
+        offsetX: drag.startOffsetX + dx / tilePx,
+        offsetY: drag.startOffsetY + dy / tilePx,
+      });
+      return;
+    }
+
     const sectionState = stateRef.current.sections[drag.section];
     if (!sectionState.asset) return;
 
-    const { width, height } = sizeRef.current;
+    if (!drag.capturedHistory) {
+      drag.capturedHistory = true;
+      onGestureStart();
+    }
+
     const canvasScale = Math.min(width, height) / 2;
     const bounds = FUNDAMENTAL_DOMAINS[drag.section].fitBounds;
     const denomX = Math.max(24, bounds.width * canvasScale);
@@ -195,15 +342,38 @@ export function StudioCanvas({
   };
 
   const handleWheel = (e: React.WheelEvent<HTMLCanvasElement>) => {
-    const active = stateRef.current.activeSection;
-    if (!stateRef.current.sections[active].asset) return;
+    const current = stateRef.current;
+    if (current.viewMode === 'compose') {
+      if (!current.sections[current.activeSection].asset) return;
+    }
     e.preventDefault();
+
+    if (!wheelGestureRef.current.active) {
+      wheelGestureRef.current.active = true;
+      onGestureStart();
+    }
+    if (wheelGestureRef.current.timer !== null) {
+      window.clearTimeout(wheelGestureRef.current.timer);
+    }
+    wheelGestureRef.current.timer = window.setTimeout(() => {
+      wheelGestureRef.current.active = false;
+      wheelGestureRef.current.timer = null;
+    }, 320);
+
     const factor = e.deltaY < 0 ? 1.07 : 1 / 1.07;
-    const nextScale = Math.max(0.35, Math.min(4, stateRef.current.sections[active].transform.scale * factor));
+    if (current.viewMode === 'tile') {
+      const nextScale = Math.max(0.15, Math.min(1.0, current.tile.scale * factor));
+      onUpdateTile({ scale: nextScale });
+      return;
+    }
+
+    const active = current.activeSection;
+    const nextScale = Math.max(0.35, Math.min(4, current.sections[active].transform.scale * factor));
     onUpdateTransform(active, { scale: nextScale });
   };
 
   const handleDragOver = (e: React.DragEvent<HTMLCanvasElement>) => {
+    if (stateRef.current.viewMode === 'tile') return;
     if (!e.dataTransfer.types.includes('Files')) return;
     e.preventDefault();
     e.dataTransfer.dropEffect = 'copy';
@@ -220,6 +390,7 @@ export function StudioCanvas({
   };
 
   const handleDrop = (e: React.DragEvent<HTMLCanvasElement>) => {
+    if (stateRef.current.viewMode === 'tile') return;
     e.preventDefault();
     const norm = toNormalizedCoords(e.clientX, e.clientY);
     const hit = hitTestSection(norm.x, norm.y);
@@ -235,7 +406,11 @@ export function StudioCanvas({
       <canvas
         ref={canvasRef}
         role="img"
-        aria-label="Interactive pentagonal symmetry canvas. Click a region to select, drag to pan, scroll to zoom, or drop an image file."
+        aria-label={
+          state.viewMode === 'tile'
+            ? 'Tiled pentagonal symmetry preview. Drag to pan the repeat, scroll or pinch to scale tiles.'
+            : 'Interactive pentagonal symmetry canvas. Click a region to select, drag to pan, scroll to zoom, or drop an image file.'
+        }
         onPointerDown={handlePointerDown}
         onPointerMove={handlePointerMove}
         onPointerUp={handlePointerUp}
@@ -244,7 +419,9 @@ export function StudioCanvas({
         onDragOver={handleDragOver}
         onDragLeave={handleDragLeave}
         onDrop={handleDrop}
-        className="fixed inset-0 h-dvh w-screen cursor-crosshair touch-none select-none"
+        className={`fixed inset-0 h-dvh w-screen touch-none select-none ${
+          state.viewMode === 'tile' ? 'cursor-grab active:cursor-grabbing' : 'cursor-crosshair'
+        }`}
       />
       {dragHoverSection && (
         <div

@@ -20,7 +20,7 @@ export function subscribeAuthState(callback: (user: User | null) => void): () =>
 export async function signInWithGoogle(): Promise<User | null> {
   const auth = getFirebaseAuth();
   if (!auth) {
-    throw new Error('Firebase is not configured. Using local browser gallery.');
+    throw new Error('Sign-in isn’t active on this preview yet. Your designs save right in this browser.');
   }
   const provider = new GoogleAuthProvider();
   provider.setCustomParameters({ prompt: 'select_account' });

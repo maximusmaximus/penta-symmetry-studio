@@ -29,11 +29,33 @@ export interface SectionState {
   transform: ImageTransform;
 }
 
+export type ViewMode = 'compose' | 'tile';
+
+export type TileLayout = 'grid' | 'brick' | 'mirror';
+
+export interface TileSettings {
+  /** Tile side length as a fraction of the canvas shorter dimension (0.15 .. 1.0). */
+  scale: number;
+  layout: TileLayout;
+  /** Offset in fractions of one tile width/height (-0.5 .. 0.5 normalized visually via wrapping). */
+  offsetX: number;
+  offsetY: number;
+}
+
+export const DEFAULT_TILE_SETTINGS: TileSettings = {
+  scale: 0.34,
+  layout: 'grid',
+  offsetX: 0,
+  offsetY: 0,
+};
+
 export interface StudioState {
   sections: Record<SectionId, SectionState>;
   activeSection: SectionId;
   showGuides: boolean;
   backgroundColor: string;
+  viewMode: ViewMode;
+  tile: TileSettings;
 }
 
 export function createInitialStudioState(): StudioState {
@@ -49,6 +71,8 @@ export function createInitialStudioState(): StudioState {
     activeSection: 'purple',
     showGuides: true,
     backgroundColor: '#0a0b0e',
+    viewMode: 'compose',
+    tile: { ...DEFAULT_TILE_SETTINGS },
   };
 }
 

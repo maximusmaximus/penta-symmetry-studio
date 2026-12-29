@@ -1,5 +1,6 @@
 import { blobToDataUrl, compressBlobForCloud } from '@/lib/engine/imageLoader';
-import type { ImageTransform, StudioState } from '@/lib/engine/types';
+import { getUniqueGuideSegments } from '@/lib/engine/renderer';
+import type { ImageTransform, StudioState, TileSettings } from '@/lib/engine/types';
 import {
   EXPORT_PDF_PT,
   RENDER_ORDER,
@@ -21,6 +22,7 @@ export interface BuildSvgOptions {
   backgroundColor: string;
   includeGuides?: boolean;
   sections: Partial<Record<SectionId, SvgSectionPayload>>;
+  tile?: TileSettings;
 }
 
 function escapeXml(value: string): string {
@@ -32,9 +34,12 @@ function escapeXml(value: string): string {
     .replaceAll("'", '&apos;');
 }
 
+const UNIQUE_GUIDE_SEGMENTS = getUniqueGuideSegments();
+
 /**
  * Generates an Adobe Illustrator-compatible SVG (11×11 in / 792×792 pt)
  * with explicit vector <clipPath> definitions and 10 D5 symmetry groups per layer.
+ * When `tile` is provided, wraps the motif in a vector <pattern> covering the artboard.
  */
 export function buildSymmetrySvg(options: BuildSvgOptions): string {
   const size = EXPORT_PDF_PT; // 792 pt = 11 in
@@ -108,16 +113,13 @@ export function buildSymmetrySvg(options: BuildSvgOptions): string {
   let guidesGroup = '';
   if (options.includeGuides !== false) {
     const stroke = isLightBg ? 'rgba(15,23,42,0.22)' : 'rgba(255,255,255,0.26)';
-    const pathParts: string[] = [];
-    for (const id of ['teal', 'red', 'purple'] as const) {
-      for (const seg of FUNDAMENTAL_DOMAINS[id].guideSegments) {
-        const x1 = (center + seg.a.x * scale).toFixed(2);
-        const y1 = (center + seg.a.y * scale).toFixed(2);
-        const x2 = (center + seg.b.x * scale).toFixed(2);
-        const y2 = (center + seg.b.y * scale).toFixed(2);
-        pathParts.push(`M${x1},${y1}L${x2},${y2}`);
-      }
-    }
+    const pathParts = UNIQUE_GUIDE_SEGMENTS.map((seg) => {
+      const x1 = (center + seg.a.x * scale).toFixed(2);
+      const y1 = (center + seg.a.y * scale).toFixed(2);
+      const x2 = (center + seg.b.x * scale).toFixed(2);
+      const y2 = (center + seg.b.y * scale).toFixed(2);
+      return `M${x1},${y1}L${x2},${y2}`;
+    });
     const d = pathParts.join(' ');
     const guideInstances = D5_TRANSFORMS.map((t) => {
       const tf = getSvgSymmetryTransform(t, center, center);
@@ -127,6 +129,50 @@ export function buildSymmetrySvg(options: BuildSvgOptions): string {
   }
 
   const imageDefsBlock = imageDefs.length > 0 ? `\n${imageDefs.join('\n')}` : '';
+
+  if (options.tile) {
+    const clampedScale = Math.max(0.15, Math.min(1.0, options.tile.scale));
+    const tilePt = size * clampedScale;
+    const isMirror = options.tile.layout === 'mirror';
+    const isBrick = options.tile.layout === 'brick';
+    const patW = isMirror ? tilePt * 2 : tilePt;
+    const patH = isMirror || isBrick ? tilePt * 2 : tilePt;
+    const xOffset = center - tilePt / 2 + options.tile.offsetX * tilePt;
+    const yOffset = center - tilePt / 2 + options.tile.offsetY * tilePt;
+
+    let patternBody = '';
+    if (isMirror) {
+      patternBody = `      <use href="#penta-tile-unit" transform="scale(${clampedScale.toFixed(5)})" />
+      <use href="#penta-tile-unit" transform="translate(${(tilePt * 2).toFixed(3)} 0) scale(-${clampedScale.toFixed(5)} ${clampedScale.toFixed(5)})" />
+      <use href="#penta-tile-unit" transform="translate(0 ${(tilePt * 2).toFixed(3)}) scale(${clampedScale.toFixed(5)} -${clampedScale.toFixed(5)})" />
+      <use href="#penta-tile-unit" transform="translate(${(tilePt * 2).toFixed(3)} ${(tilePt * 2).toFixed(3)}) scale(-${clampedScale.toFixed(5)} -${clampedScale.toFixed(5)})" />`;
+    } else if (isBrick) {
+      patternBody = `      <use href="#penta-tile-unit" transform="scale(${clampedScale.toFixed(5)})" />
+      <use href="#penta-tile-unit" transform="translate(${(-tilePt / 2).toFixed(3)} ${tilePt.toFixed(3)}) scale(${clampedScale.toFixed(5)})" />
+      <use href="#penta-tile-unit" transform="translate(${(tilePt / 2).toFixed(3)} ${tilePt.toFixed(3)}) scale(${clampedScale.toFixed(5)})" />`;
+    } else {
+      patternBody = `      <use href="#penta-tile-unit" transform="scale(${clampedScale.toFixed(5)})" />`;
+    }
+
+    return `<?xml version="1.0" encoding="UTF-8"?>
+<svg xmlns="http://www.w3.org/2000/svg" width="11in" height="11in" viewBox="0 0 ${size} ${size}">
+  <title>Penta Symmetry Studio Tiled Pattern (11x11 in)</title>
+  <defs>
+${clipDefs}${imageDefsBlock}
+    <g id="penta-tile-unit">
+      <rect x="0" y="0" width="${size}" height="${size}" fill="${escapeXml(options.backgroundColor)}" />
+${layerGroups.join('\n')}${guidesGroup}
+    </g>
+    <pattern id="penta-tile-pattern" patternUnits="userSpaceOnUse" x="${xOffset.toFixed(3)}" y="${yOffset.toFixed(3)}" width="${patW.toFixed(3)}" height="${patH.toFixed(3)}">
+${patternBody}
+    </pattern>
+  </defs>
+  <g id="layer-tiled" data-name="Tiled Pattern">
+    <rect x="0" y="0" width="${size}" height="${size}" fill="url(#penta-tile-pattern)" />
+  </g>
+</svg>
+`;
+  }
 
   return `<?xml version="1.0" encoding="UTF-8"?>
 <svg xmlns="http://www.w3.org/2000/svg" width="11in" height="11in" viewBox="0 0 ${size} ${size}">
@@ -174,10 +220,14 @@ export async function exportSvg(
     backgroundColor: state.backgroundColor,
     includeGuides: state.showGuides,
     sections,
+    tile: state.viewMode === 'tile' ? state.tile : undefined,
   });
 
   const blob = new Blob([svg], { type: 'image/svg+xml;charset=utf-8' });
-  const filename = 'penta-symmetry-11x11.svg';
+  const filename =
+    state.viewMode === 'tile'
+      ? 'penta-symmetry-tiled-11x11.svg'
+      : 'penta-symmetry-11x11.svg';
   triggerBlobDownload(blob, filename);
   onProgress?.(1);
   return { filename };

@@ -1,6 +1,6 @@
 import { EXPORT_PX, RENDER_ORDER, type SectionId } from '@/lib/geometry/constants';
 import { getSectionMaxRadius } from '@/lib/geometry/domains';
-import { renderGuidesPass, renderSectionPass } from './renderer';
+import { renderGuidesPass, renderSectionPass, stampTiledSurface } from './renderer';
 import type { StudioState } from './types';
 
 export type RenderSurface = OffscreenCanvas | HTMLCanvasElement;
@@ -65,6 +65,64 @@ export function yieldToMain(): Promise<void> {
   return new Promise((resolve) => setTimeout(resolve, 0));
 }
 
+async function renderSingleTileSurface(
+  state: StudioState,
+  size: number,
+  options: {
+    transparent?: boolean;
+    includeGuides?: boolean;
+    onlySection?: SectionId;
+    onProgress?: (progress: number) => void;
+    progressCap?: number;
+  },
+): Promise<RenderSurface> {
+  const canvas = createRenderCanvas(size, size);
+  try {
+    const ctx = getRenderContext(canvas);
+    ctx.imageSmoothingEnabled = true;
+    ctx.imageSmoothingQuality = 'high';
+
+    if (options.transparent) {
+      ctx.clearRect(0, 0, size, size);
+    } else {
+      ctx.fillStyle = state.backgroundColor;
+      ctx.fillRect(0, 0, size, size);
+    }
+
+    const baseOptions = {
+      width: size,
+      height: size,
+      state,
+      showEmptyTints: false,
+      highlightActive: false,
+      showGuides: false,
+      originX: size / 2,
+      originY: size / 2,
+      scale: size / 2,
+    };
+
+    const cap = options.progressCap ?? 0.85;
+    if (options.onlySection) {
+      renderSectionPass(ctx, baseOptions, options.onlySection);
+      options.onProgress?.(cap);
+    } else {
+      for (let s = 0; s < RENDER_ORDER.length; s++) {
+        renderSectionPass(ctx, baseOptions, RENDER_ORDER[s]);
+        options.onProgress?.(((s + 1) / RENDER_ORDER.length) * cap);
+        await yieldToMain();
+      }
+      if (options.includeGuides) {
+        renderGuidesPass(ctx, { ...baseOptions, showGuides: true });
+      }
+    }
+
+    return canvas;
+  } catch (err) {
+    releaseRenderCanvas(canvas);
+    throw err;
+  }
+}
+
 export async function renderHighResComposite(
   state: StudioState,
   options: {
@@ -82,40 +140,40 @@ export async function renderHighResComposite(
     const size = candidateSizes[i];
     let canvas: RenderSurface | null = null;
     try {
-      canvas = createRenderCanvas(size, size);
-      const ctx = getRenderContext(canvas);
-      ctx.imageSmoothingEnabled = true;
-      ctx.imageSmoothingQuality = 'high';
-
-      if (options.transparent) {
-        ctx.clearRect(0, 0, size, size);
-      } else {
-        ctx.fillStyle = state.backgroundColor;
-        ctx.fillRect(0, 0, size, size);
+      if (state.viewMode === 'tile') {
+        const tilePx = Math.min(size, Math.max(768, Math.ceil(size * state.tile.scale * 1.25)));
+        const tileCanvas = await renderSingleTileSurface(state, tilePx, {
+          transparent: options.transparent,
+          includeGuides: options.includeGuides,
+          onProgress: options.onProgress,
+          progressCap: 0.72,
+        });
+        try {
+          canvas = createRenderCanvas(size, size);
+          const ctx = getRenderContext(canvas);
+          ctx.imageSmoothingEnabled = true;
+          ctx.imageSmoothingQuality = 'high';
+          stampTiledSurface(ctx, tileCanvas, size, size, state.tile, {
+            backgroundColor: options.transparent ? undefined : state.backgroundColor,
+            showTileBorders: false,
+          });
+        } finally {
+          releaseRenderCanvas(tileCanvas);
+        }
+        options.onProgress?.(0.92);
+        return {
+          canvas,
+          actualSize: size,
+          fallbackUsed: i > 0,
+        };
       }
 
-      const baseOptions = {
-        width: size,
-        height: size,
-        state,
-        showEmptyTints: false,
-        highlightActive: false,
-        showGuides: false,
-        originX: size / 2,
-        originY: size / 2,
-        scale: size / 2,
-      };
-
-      for (let s = 0; s < RENDER_ORDER.length; s++) {
-        renderSectionPass(ctx, baseOptions, RENDER_ORDER[s]);
-        options.onProgress?.(((s + 1) / RENDER_ORDER.length) * 0.85);
-        await yieldToMain();
-      }
-
-      if (options.includeGuides) {
-        renderGuidesPass(ctx, { ...baseOptions, showGuides: true });
-      }
-
+      canvas = await renderSingleTileSurface(state, size, {
+        transparent: options.transparent,
+        includeGuides: options.includeGuides,
+        onProgress: options.onProgress,
+        progressCap: 0.85,
+      });
       options.onProgress?.(0.92);
       return {
         canvas,
@@ -132,8 +190,8 @@ export async function renderHighResComposite(
 }
 
 /**
- * Renders a single masked section into a tight bounding-box canvas to minimize memory
- * during layered PSD export, immediately releasing the temporary canvas.
+ * Renders a single masked section into a tight bounding-box canvas (or tiled full-frame
+ * layer when in tiled view) to minimize peak memory during layered PSD export.
  */
 export function renderSectionLayerImageData(
   state: StudioState,
@@ -142,6 +200,45 @@ export function renderSectionLayerImageData(
 ): TightLayerResult | null {
   if (!state.sections[sectionId].asset) {
     return null;
+  }
+
+  if (state.viewMode === 'tile') {
+    const tilePx = Math.min(canvasSize, Math.max(512, Math.ceil(canvasSize * state.tile.scale * 1.2)));
+    const tileCanvas = createRenderCanvas(tilePx, tilePx);
+    const outCanvas = createRenderCanvas(canvasSize, canvasSize);
+    try {
+      const tileCtx = getRenderContext(tileCanvas);
+      tileCtx.imageSmoothingEnabled = true;
+      tileCtx.imageSmoothingQuality = 'high';
+      tileCtx.clearRect(0, 0, tilePx, tilePx);
+      renderSectionPass(
+        tileCtx,
+        {
+          width: tilePx,
+          height: tilePx,
+          state,
+          showEmptyTints: false,
+          highlightActive: false,
+          showGuides: false,
+          originX: tilePx / 2,
+          originY: tilePx / 2,
+          scale: tilePx / 2,
+        },
+        sectionId,
+      );
+
+      const outCtx = getRenderContext(outCanvas);
+      outCtx.imageSmoothingEnabled = true;
+      outCtx.imageSmoothingQuality = 'high';
+      stampTiledSurface(outCtx, tileCanvas, canvasSize, canvasSize, state.tile, {
+        showTileBorders: false,
+      });
+      const imageData = outCtx.getImageData(0, 0, canvasSize, canvasSize);
+      return { imageData, left: 0, top: 0, width: canvasSize, height: canvasSize };
+    } finally {
+      releaseRenderCanvas(tileCanvas);
+      releaseRenderCanvas(outCanvas);
+    }
   }
 
   const scale = canvasSize / 2;

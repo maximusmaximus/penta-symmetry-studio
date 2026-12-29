@@ -1,7 +1,7 @@
 import { RENDER_ORDER, type SectionId } from '@/lib/geometry/constants';
-import { FUNDAMENTAL_DOMAINS, createSectionPath2D } from '@/lib/geometry/domains';
+import { FUNDAMENTAL_DOMAINS, createSectionPath2D, type Segment2D } from '@/lib/geometry/domains';
 import { D5_TRANSFORMS, applySymmetryTransform } from '@/lib/geometry/symmetry';
-import type { ImageTransform, SectionAsset, StudioState } from './types';
+import type { ImageTransform, SectionAsset, StudioState, TileSettings } from './types';
 
 export interface RenderOptions {
   width: number;
@@ -20,6 +20,33 @@ export interface RenderOptions {
   /** Tiny outward polygon bleed (in normalized units) to eliminate 0.5px AA seams along mirror axes. */
   bleedEpsilon?: number;
 }
+
+export interface TilePlacement {
+  x: number;
+  y: number;
+  size: number;
+  flipX: boolean;
+  flipY: boolean;
+}
+
+export function getUniqueGuideSegments(): Segment2D[] {
+  const seen = new Set<string>();
+  const unique: Segment2D[] = [];
+  for (const id of ['purple', 'gold', 'red', 'teal'] as const) {
+    for (const seg of FUNDAMENTAL_DOMAINS[id].guideSegments) {
+      const a = `${seg.a.x.toFixed(5)},${seg.a.y.toFixed(5)}`;
+      const b = `${seg.b.x.toFixed(5)},${seg.b.y.toFixed(5)}`;
+      const key = a < b ? `${a}|${b}` : `${b}|${a}`;
+      if (!seen.has(key)) {
+        seen.add(key);
+        unique.push(seg);
+      }
+    }
+  }
+  return unique;
+}
+
+const UNIQUE_GUIDE_SEGMENTS = getUniqueGuideSegments();
 
 function drawCoverImage(
   ctx: CanvasRenderingContext2D | OffscreenCanvasRenderingContext2D,
@@ -155,20 +182,17 @@ export function renderGuidesPass(
   ctx.lineCap = 'round';
   ctx.lineJoin = 'round';
 
-  // Draw crisp minimal structural lines across all 10 D5 transforms.
+  // Draw crisp minimal structural lines across all 10 D5 transforms (deduplicated).
   ctx.strokeStyle = isLightBg ? 'rgba(15, 23, 42, 0.24)' : 'rgba(255, 255, 255, 0.28)';
   ctx.lineWidth = pxLine * 1.15;
 
-  const drawnSections: SectionId[] = ['teal', 'red', 'purple'];
   for (const t of D5_TRANSFORMS) {
     ctx.save();
     applySymmetryTransform(ctx, t);
     ctx.beginPath();
-    for (const id of drawnSections) {
-      for (const seg of FUNDAMENTAL_DOMAINS[id].guideSegments) {
-        ctx.moveTo(seg.a.x, seg.a.y);
-        ctx.lineTo(seg.b.x, seg.b.y);
-      }
+    for (const seg of UNIQUE_GUIDE_SEGMENTS) {
+      ctx.moveTo(seg.a.x, seg.a.y);
+      ctx.lineTo(seg.b.x, seg.b.y);
     }
     ctx.stroke();
     ctx.restore();
@@ -220,5 +244,119 @@ export function renderSymmetryPattern(
 
   if (showGuides) {
     renderGuidesPass(ctx, options);
+  }
+}
+
+/**
+ * Computes tile placements that completely cover [0, width] x [0, height]
+ * centered around the viewport midpoint, supporting grid, brick, and mirror layouts.
+ */
+export function computeTilePlacements(
+  width: number,
+  height: number,
+  tileSettings: TileSettings,
+): TilePlacement[] {
+  const minDim = Math.max(1, Math.min(width, height));
+  const clampedScale = Math.max(0.15, Math.min(1.0, tileSettings.scale));
+  const tileSize = Math.max(16, minDim * clampedScale);
+
+  const periodX = tileSettings.layout === 'mirror' ? tileSize * 2 : tileSize;
+  const periodY = tileSettings.layout === 'mirror' ? tileSize * 2 : tileSize;
+
+  // Wrap offsets modulo one full period so panning stays seamlessly infinite.
+  const rawShiftX = tileSettings.offsetX * tileSize;
+  const rawShiftY = tileSettings.offsetY * tileSize;
+  const shiftX = ((rawShiftX % periodX) + periodX) % periodX;
+  const shiftY = ((rawShiftY % periodY) + periodY) % periodY;
+
+  const centerX = width / 2 - tileSize / 2 + shiftX;
+  const centerY = height / 2 - tileSize / 2 + shiftY;
+
+  const minRow = Math.floor(-centerY / tileSize) - 1;
+  const maxRow = Math.ceil((height - centerY) / tileSize) + 1;
+  const minColBase = Math.floor(-centerX / tileSize) - 2;
+  const maxColBase = Math.ceil((width - centerX) / tileSize) + 2;
+
+  const placements: TilePlacement[] = [];
+  for (let row = minRow; row <= maxRow; row++) {
+    const y = centerY + row * tileSize;
+    if (y + tileSize < -0.5 || y > height + 0.5) continue;
+
+    const brickOffset =
+      tileSettings.layout === 'brick' && Math.abs(row) % 2 === 1 ? tileSize / 2 : 0;
+
+    for (let col = minColBase; col <= maxColBase; col++) {
+      const x = centerX + col * tileSize + brickOffset;
+      if (x + tileSize < -0.5 || x > width + 0.5) continue;
+
+      placements.push({
+        x,
+        y,
+        size: tileSize,
+        flipX: tileSettings.layout === 'mirror' && Math.abs(col) % 2 === 1,
+        flipY: tileSettings.layout === 'mirror' && Math.abs(row) % 2 === 1,
+      });
+    }
+  }
+  return placements;
+}
+
+/**
+ * Stamps a pre-rendered square tile canvas across [0, width] x [0, height]
+ * using the exact placement math shared between preview and high-res export.
+ */
+export function stampTiledSurface(
+  ctx: CanvasRenderingContext2D | OffscreenCanvasRenderingContext2D,
+  tileSurface: CanvasImageSource,
+  width: number,
+  height: number,
+  tileSettings: TileSettings,
+  options?: { backgroundColor?: string; showTileBorders?: boolean },
+): void {
+  ctx.clearRect(0, 0, width, height);
+  if (options?.backgroundColor) {
+    ctx.fillStyle = options.backgroundColor;
+    ctx.fillRect(0, 0, width, height);
+  }
+
+  const placements = computeTilePlacements(width, height, tileSettings);
+  // Slight 0.5px overlap prevents faint hairline seams between adjacent scaled tiles.
+  const seamPad = 0.5;
+
+  for (const p of placements) {
+    ctx.save();
+    if (p.flipX || p.flipY) {
+      ctx.translate(p.x + p.size / 2, p.y + p.size / 2);
+      ctx.scale(p.flipX ? -1 : 1, p.flipY ? -1 : 1);
+      ctx.drawImage(
+        tileSurface,
+        -p.size / 2 - seamPad,
+        -p.size / 2 - seamPad,
+        p.size + seamPad * 2,
+        p.size + seamPad * 2,
+      );
+    } else {
+      ctx.drawImage(
+        tileSurface,
+        p.x - seamPad,
+        p.y - seamPad,
+        p.size + seamPad * 2,
+        p.size + seamPad * 2,
+      );
+    }
+    ctx.restore();
+  }
+
+  if (options?.showTileBorders) {
+    const isLightBg =
+      options.backgroundColor?.toLowerCase() === '#ffffff' ||
+      options.backgroundColor?.toLowerCase() === '#f5f0e8';
+    ctx.save();
+    ctx.strokeStyle = isLightBg ? 'rgba(15,23,42,0.18)' : 'rgba(255,255,255,0.18)';
+    ctx.lineWidth = 1;
+    for (const p of placements) {
+      ctx.strokeRect(Math.round(p.x) + 0.5, Math.round(p.y) + 0.5, Math.round(p.size), Math.round(p.size));
+    }
+    ctx.restore();
   }
 }

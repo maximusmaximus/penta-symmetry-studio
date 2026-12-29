@@ -1,54 +1,73 @@
 'use client';
 
-import { useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import { LogIn, LogOut } from 'lucide-react';
 import { useAuth } from './AuthProvider';
 import { InfoPopover } from './InfoPopover';
 
-export function AuthMenu() {
+interface AuthMenuProps {
+  onNotify: (message: string) => void;
+}
+
+export function AuthMenu({ onNotify }: AuthMenuProps) {
   const { user, loading, firebaseReady, signIn, signOut } = useAuth();
   const [menuOpen, setMenuOpen] = useState(false);
+  const menuRef = useRef<HTMLDivElement>(null);
+
+  useEffect(() => {
+    if (!menuOpen) return;
+    function handlePointer(e: PointerEvent) {
+      if (menuRef.current && !menuRef.current.contains(e.target as Node)) {
+        setMenuOpen(false);
+      }
+    }
+    function handleKey(e: KeyboardEvent) {
+      if (e.key === 'Escape') setMenuOpen(false);
+    }
+    window.addEventListener('pointerdown', handlePointer);
+    window.addEventListener('keydown', handleKey);
+    return () => {
+      window.removeEventListener('pointerdown', handlePointer);
+      window.removeEventListener('keydown', handleKey);
+    };
+  }, [menuOpen]);
 
   if (loading) {
     return <div className="h-9 w-9 animate-pulse rounded-full bg-white/10" />;
   }
 
-  if (!firebaseReady) {
+  if (!firebaseReady || !user) {
     return (
-      <div className="flex items-center gap-1.5 rounded-full border border-white/15 bg-zinc-950/70 px-2 py-1 backdrop-blur-xl">
-        <span className="h-2 w-2 rounded-full bg-amber-400" aria-hidden="true" />
-        <span className="text-[11px] font-medium text-zinc-200">Local</span>
+      <div className="flex items-center gap-1.5">
+        <button
+          type="button"
+          onClick={() => {
+            if (!firebaseReady) {
+              onNotify('Sign in is coming soon — designs save right in your browser.');
+              return;
+            }
+            void signIn();
+          }}
+          aria-label="Sign in to save and publish"
+          className="flex h-9 items-center gap-2 rounded-full border border-white/15 bg-zinc-950/75 px-3.5 text-xs font-medium text-white shadow-lg backdrop-blur-xl transition hover:border-white/30 hover:bg-zinc-900 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-purple-400"
+        >
+          <LogIn className="h-3.5 w-3.5" aria-hidden="true" />
+          <span className="hidden sm:inline">Sign in</span>
+        </button>
         <InfoPopover
           placement="bottom"
-          title="Storage Mode"
+          title="Sign in"
           items={[
-            'Firebase env keys are not set.',
-            'Saves stay locally in your browser (IndexedDB).',
-            'Add NEXT_PUBLIC_FIREBASE_* keys to enable Google Sign-In.',
+            'Sign in to save your designs and publish them on the site.',
+            'Until you sign in, your work stays saved right in this browser.',
           ]}
         />
       </div>
     );
   }
 
-  if (!user) {
-    return (
-      <div className="flex items-center gap-1.5">
-        <button
-          type="button"
-          onClick={() => void signIn()}
-          aria-label="Sign in with Google"
-          className="flex h-9 items-center gap-2 rounded-full border border-white/15 bg-zinc-950/75 px-3.5 text-xs font-medium text-white shadow-lg backdrop-blur-xl transition hover:border-white/30 hover:bg-zinc-900"
-        >
-          <LogIn className="h-3.5 w-3.5" aria-hidden="true" />
-          <span className="hidden sm:inline">Sign in</span>
-        </button>
-      </div>
-    );
-  }
-
   return (
-    <div className="relative">
+    <div ref={menuRef} className="relative">
       <button
         type="button"
         onClick={() => setMenuOpen((v) => !v)}

@@ -41,9 +41,10 @@ export async function exportPng(
   ) as ArrayBuffer;
   const finalBlob = new Blob([dpiBuffer], { type: 'image/png' });
 
+  const suffix = state.viewMode === 'tile' ? '-tiled' : '';
   const filename = result.fallbackUsed
-    ? `penta-symmetry-11x11-${effectiveDpi}dpi.png`
-    : 'penta-symmetry-11x11-350dpi.png';
+    ? `penta-symmetry${suffix}-11x11-${effectiveDpi}dpi.png`
+    : `penta-symmetry${suffix}-11x11-350dpi.png`;
   triggerBlobDownload(finalBlob, filename);
   onProgress?.(1);
 

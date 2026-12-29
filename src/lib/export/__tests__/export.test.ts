@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest';
-import { DEFAULT_IMAGE_TRANSFORM } from '@/lib/engine/types';
+import { DEFAULT_IMAGE_TRANSFORM, DEFAULT_TILE_SETTINGS } from '@/lib/engine/types';
 import { buildSymmetrySvg } from '../exportSvg';
+import { injectJpegDpi } from '../jpgDpi';
 import { crc32, injectPngDpi } from '../pngDpi';
 
 function buildMinimalPng(): Uint8Array {
@@ -26,10 +27,8 @@ describe('PNG DPI metadata injection', () => {
     const minimal = buildMinimalPng();
     const withDpi = injectPngDpi(minimal, 350);
 
-    // 21 bytes inserted (4 length + 4 type + 9 data + 4 CRC)
     expect(withDpi.byteLength).toBe(minimal.byteLength + 21);
 
-    // Immediately after IHDR (offset 33)
     const chunkType = String.fromCharCode(
       withDpi[37],
       withDpi[38],
@@ -43,8 +42,8 @@ describe('PNG DPI metadata injection', () => {
       (withDpi[42] << 16) +
       (withDpi[43] << 8) +
       withDpi[44];
-    expect(ppmX).toBe(13780); // Math.round(350 / 0.0254)
-    expect(withDpi[49]).toBe(1); // meters unit
+    expect(ppmX).toBe(13780);
+    expect(withDpi[49]).toBe(1);
 
     const storedCrc =
       ((withDpi[50] << 24) >>> 0) +
@@ -52,6 +51,37 @@ describe('PNG DPI metadata injection', () => {
       (withDpi[52] << 8) +
       withDpi[53];
     expect(storedCrc).toBe(crc32(withDpi.subarray(37, 50)));
+  });
+});
+
+describe('JPEG DPI metadata injection', () => {
+  it('updates an existing JFIF APP0 header to 350 DPI', () => {
+    const jpeg = new Uint8Array([
+      0xff, 0xd8, // SOI
+      0xff, 0xe0, 0x00, 0x10, // APP0, len=16
+      0x4a, 0x46, 0x49, 0x46, 0x00, // "JFIF\0"
+      0x01, 0x01, // v1.01
+      0x00, // no units
+      0x00, 0x01, 0x00, 0x01, // 1x1
+      0x00, 0x00, // no thumbnail
+      0xff, 0xd9, // EOI
+    ]);
+    const stamped = injectJpegDpi(jpeg, 350);
+    expect(stamped.byteLength).toBe(jpeg.byteLength);
+    expect(stamped[13]).toBe(1);
+    expect((stamped[14] << 8) + stamped[15]).toBe(350);
+    expect((stamped[16] << 8) + stamped[17]).toBe(350);
+  });
+
+  it('inserts a JFIF APP0 header when missing', () => {
+    const jpeg = new Uint8Array([0xff, 0xd8, 0xff, 0xdb, 0x00, 0x02, 0xff, 0xd9]);
+    const stamped = injectJpegDpi(jpeg, 350);
+    expect(stamped.byteLength).toBe(jpeg.byteLength + 18);
+    expect(stamped[2]).toBe(0xff);
+    expect(stamped[3]).toBe(0xe0);
+    expect(stamped[13]).toBe(1);
+    expect((stamped[14] << 8) + stamped[15]).toBe(350);
+    expect((stamped[16] << 8) + stamped[17]).toBe(350);
   });
 });
 
@@ -81,5 +111,25 @@ describe('SVG export builder', () => {
 
     const useMatches = svg.match(/<use href="#img-purple"/g);
     expect(useMatches?.length).toBe(10);
+  });
+
+  it('wraps the motif in a vector <pattern> for grid, brick, and mirror tiling', () => {
+    for (const layout of ['grid', 'brick', 'mirror'] as const) {
+      const svg = buildSymmetrySvg({
+        backgroundColor: '#0a0b0e',
+        includeGuides: false,
+        sections: {},
+        tile: { ...DEFAULT_TILE_SETTINGS, layout, scale: 0.34 },
+      });
+      expect(svg).toContain('id="penta-tile-pattern"');
+      expect(svg).toContain('fill="url(#penta-tile-pattern)"');
+      if (layout === 'mirror') {
+        expect(svg.match(/<use href="#penta-tile-unit"/g)?.length).toBe(4);
+      } else if (layout === 'brick') {
+        expect(svg.match(/<use href="#penta-tile-unit"/g)?.length).toBe(3);
+      } else {
+        expect(svg.match(/<use href="#penta-tile-unit"/g)?.length).toBe(1);
+      }
+    }
   });
 });

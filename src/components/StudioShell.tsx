@@ -2,6 +2,16 @@
 
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import {
+  applySnapshot,
+  captureSnapshot,
+  createHistoryStack,
+  findOrphanedAssets,
+  pushHistorySnapshot,
+  stepRedo,
+  stepUndo,
+  type HistoryStack,
+} from '@/lib/engine/history';
+import {
   blobToDataUrl,
   createDemoArtSet,
   disposeSectionAsset,
@@ -13,7 +23,10 @@ import {
   DEFAULT_IMAGE_TRANSFORM,
   type ImageTransform,
   type StudioState,
+  type TileLayout,
+  type TileSettings,
 } from '@/lib/engine/types';
+import { exportJpg } from '@/lib/export/exportJpg';
 import { exportPdf } from '@/lib/export/exportPdf';
 import { exportPng } from '@/lib/export/exportPng';
 import { exportPsd } from '@/lib/export/exportPsd';
@@ -36,13 +49,19 @@ import { GalleryModal } from './GalleryModal';
 import { InfoPopover } from './InfoPopover';
 import { SaveModal } from './SaveModal';
 import { StudioCanvas } from './StudioCanvas';
+import { TileControls } from './TileControls';
 import { TransformPopover } from './TransformPopover';
+import { UndoRedoControls } from './UndoRedoControls';
 
 export function StudioShell() {
   const { user, firebaseReady, signIn } = useAuth();
   const [state, setState] = useState<StudioState>(() => createInitialStudioState());
   const stateRef = useRef(state);
   stateRef.current = state;
+
+  const [history, setHistory] = useState<HistoryStack>(() => createHistoryStack());
+  const historyRef = useRef(history);
+  historyRef.current = history;
 
   const [openPanel, setOpenPanel] = useState<'adjust' | 'export' | null>(null);
   const [exporting, setExporting] = useState<ExportFormat | null>(null);
@@ -62,6 +81,8 @@ export function StudioShell() {
   const toastTimerRef = useRef<number | null>(null);
   const demoSeedRef = useRef(0);
   const fileInputRef = useRef<HTMLInputElement>(null);
+  const toolbarWrapRef = useRef<HTMLDivElement>(null);
+  const panelWrapRef = useRef<HTMLDivElement>(null);
 
   const notify = useCallback((message: string) => {
     setToast(message);
@@ -71,14 +92,74 @@ export function StudioShell() {
     toastTimerRef.current = window.setTimeout(() => setToast(null), 2800);
   }, []);
 
-  // Dispose ImageBitmaps and object URLs on unmount.
+  // Click anywhere outside an open floating popover (Adjust / Export) to close it.
+  useEffect(() => {
+    if (!openPanel) return;
+
+    function handlePointerDown(e: PointerEvent) {
+      const target = e.target as Node | null;
+      if (!target) return;
+      if (panelWrapRef.current?.contains(target)) return;
+      if (toolbarWrapRef.current?.contains(target)) return;
+      setOpenPanel(null);
+      if (target instanceof HTMLCanvasElement) {
+        // Swallow this click so dismissing a popover never nudges or re-selects the canvas.
+        e.stopPropagation();
+      }
+    }
+
+    window.addEventListener('pointerdown', handlePointerDown, true);
+    return () => window.removeEventListener('pointerdown', handlePointerDown, true);
+  }, [openPanel]);
+
+  // Dispose every unique ImageBitmap / objectUrl referenced by live state or history on unmount.
   useEffect(() => {
     return () => {
       if (toastTimerRef.current !== null) window.clearTimeout(toastTimerRef.current);
-      for (const id of SECTION_IDS) {
-        disposeSectionAsset(stateRef.current.sections[id].asset);
+      const unique = new Set<NonNullable<StudioState['sections'][SectionId]['asset']>>();
+      const allSnapshots = [
+        captureSnapshot(stateRef.current),
+        ...historyRef.current.past,
+        ...historyRef.current.future,
+      ];
+      for (const snap of allSnapshots) {
+        for (const id of SECTION_IDS) {
+          const asset = snap.sections[id].asset;
+          if (asset) unique.add(asset);
+        }
       }
+      unique.forEach((asset) => disposeSectionAsset(asset));
     };
+  }, []);
+
+  // Record a snapshot of the current state onto the undo stack before mutating.
+  const recordHistoryPoint = useCallback(() => {
+    const snap = captureSnapshot(stateRef.current);
+    const { stack: nextStack, evicted } = pushHistorySnapshot(historyRef.current, snap);
+    historyRef.current = nextStack;
+    setHistory(nextStack);
+    if (evicted.length > 0) {
+      const orphans = findOrphanedAssets(evicted, snap, nextStack);
+      orphans.forEach((asset) => disposeSectionAsset(asset));
+    }
+  }, []);
+
+  const handleUndo = useCallback(() => {
+    const currentSnap = captureSnapshot(stateRef.current);
+    const { stack: nextStack, target } = stepUndo(historyRef.current, currentSnap);
+    if (!target) return;
+    historyRef.current = nextStack;
+    setHistory(nextStack);
+    setState((prev) => applySnapshot(prev, target));
+  }, []);
+
+  const handleRedo = useCallback(() => {
+    const currentSnap = captureSnapshot(stateRef.current);
+    const { stack: nextStack, target } = stepRedo(historyRef.current, currentSnap);
+    if (!target) return;
+    historyRef.current = nextStack;
+    setHistory(nextStack);
+    setState((prev) => applySnapshot(prev, target));
   }, []);
 
   const handleSelectSection = useCallback((id: SectionId) => {
@@ -98,53 +179,60 @@ export function StudioShell() {
     }));
   }, []);
 
+  const handleUpdateTile = useCallback((patch: Partial<TileSettings>) => {
+    setState((prev) => ({
+      ...prev,
+      tile: { ...prev.tile, ...patch },
+    }));
+  }, []);
+
   const handleLoadFileIntoSection = useCallback(
     async (id: SectionId, file: File) => {
       try {
         const asset = await loadImageFromBlob(file, file.name);
-        setState((prev) => {
-          disposeSectionAsset(prev.sections[id].asset);
-          return {
-            ...prev,
-            activeSection: id,
-            sections: {
-              ...prev.sections,
-              [id]: {
-                asset,
-                transform: { ...DEFAULT_IMAGE_TRANSFORM },
-              },
+        recordHistoryPoint();
+        setState((prev) => ({
+          ...prev,
+          activeSection: id,
+          sections: {
+            ...prev.sections,
+            [id]: {
+              asset,
+              transform: { ...DEFAULT_IMAGE_TRANSFORM },
             },
-          };
-        });
+          },
+        }));
         notify(`${FUNDAMENTAL_DOMAINS[id].label} updated`);
       } catch {
         notify('Could not read image');
       }
     },
-    [notify],
+    [notify, recordHistoryPoint],
   );
 
-  const handleRemoveImage = useCallback((id: SectionId) => {
-    setState((prev) => {
-      disposeSectionAsset(prev.sections[id].asset);
-      return {
+  const handleRemoveImage = useCallback(
+    (id: SectionId) => {
+      if (!stateRef.current.sections[id].asset) return;
+      recordHistoryPoint();
+      setState((prev) => ({
         ...prev,
         sections: {
           ...prev.sections,
           [id]: { asset: null, transform: { ...DEFAULT_IMAGE_TRANSFORM } },
         },
-      };
-    });
-  }, []);
+      }));
+    },
+    [recordHistoryPoint],
+  );
 
   const handleDemoArt = useCallback(async () => {
     demoSeedRef.current += 1;
     try {
       const assets = await createDemoArtSet(demoSeedRef.current);
+      recordHistoryPoint();
       setState((prev) => {
         const nextSections = { ...prev.sections };
         for (const id of SECTION_IDS) {
-          disposeSectionAsset(prev.sections[id].asset);
           nextSections[id] = {
             asset: assets[id],
             transform: { ...DEFAULT_IMAGE_TRANSFORM },
@@ -155,25 +243,74 @@ export function StudioShell() {
     } catch {
       notify('Preset failed');
     }
-  }, [notify]);
+  }, [notify, recordHistoryPoint]);
+
+  const handleChangeBackground = useCallback(
+    (hex: string) => {
+      if (stateRef.current.backgroundColor === hex) return;
+      recordHistoryPoint();
+      setState((prev) => ({ ...prev, backgroundColor: hex }));
+    },
+    [recordHistoryPoint],
+  );
+
+  const handleChangeTileLayout = useCallback(
+    (layout: TileLayout) => {
+      if (stateRef.current.tile.layout === layout) return;
+      recordHistoryPoint();
+      setState((prev) => ({ ...prev, tile: { ...prev.tile, layout } }));
+    },
+    [recordHistoryPoint],
+  );
+
+  const handleEnterTileView = useCallback(() => {
+    setOpenPanel(null);
+    setState((prev) => ({ ...prev, viewMode: 'tile' }));
+  }, []);
+
+  const handleExitTileView = useCallback(() => {
+    setOpenPanel(null);
+    setState((prev) => ({ ...prev, viewMode: 'compose' }));
+  }, []);
 
   const handleExport = useCallback(
     async (format: ExportFormat) => {
       setExporting(format);
       setExportProgress(0.05);
+      const isTiled = stateRef.current.viewMode === 'tile';
+      const labelSuffix = isTiled ? ' (tiled)' : '';
       try {
         if (format === 'pdf') {
           const res = await exportPdf(stateRef.current, setExportProgress);
-          notify(res.fallbackUsed ? `PDF saved (${res.actualSize}px)` : 'PDF saved · 350 DPI');
+          notify(
+            res.fallbackUsed
+              ? `PDF saved${labelSuffix} · ${res.actualSize}px`
+              : `PDF saved${labelSuffix} · 350 DPI`,
+          );
+        } else if (format === 'jpg') {
+          const res = await exportJpg(stateRef.current, setExportProgress);
+          notify(
+            res.fallbackUsed
+              ? `JPG saved${labelSuffix} · ${res.actualSize}px`
+              : `JPG saved${labelSuffix} · 350 DPI`,
+          );
         } else if (format === 'psd') {
           const res = await exportPsd(stateRef.current, setExportProgress);
-          notify(res.fallbackUsed ? `PSD saved (${res.actualSize}px)` : 'PSD saved · 350 DPI');
+          notify(
+            res.fallbackUsed
+              ? `PSD saved${labelSuffix} · ${res.actualSize}px`
+              : `PSD saved${labelSuffix} · 350 DPI`,
+          );
         } else if (format === 'svg') {
           await exportSvg(stateRef.current, setExportProgress);
-          notify('SVG saved · 11×11"');
+          notify(`SVG saved${labelSuffix} · 11×11"`);
         } else {
           const res = await exportPng(stateRef.current, setExportProgress);
-          notify(res.fallbackUsed ? `PNG saved (${res.actualSize}px)` : 'PNG saved · 350 DPI');
+          notify(
+            res.fallbackUsed
+              ? `PNG saved${labelSuffix} · ${res.actualSize}px`
+              : `PNG saved${labelSuffix} · 350 DPI`,
+          );
         }
         setOpenPanel(null);
       } catch (err) {
@@ -219,7 +356,13 @@ export function StudioShell() {
           previewBlob: savePreviewBlob,
         });
         setSaveOpen(false);
-        notify(record.storageMode === 'cloud' ? 'Saved to gallery' : 'Saved locally');
+        notify(
+          record.storageMode === 'cloud'
+            ? isPublic
+              ? 'Published to gallery'
+              : 'Saved to your account'
+            : 'Saved in this browser',
+        );
       } catch (err) {
         notify(err instanceof Error ? err.message : 'Save failed');
       } finally {
@@ -263,11 +406,11 @@ export function StudioShell() {
     async (design: DesignRecord) => {
       try {
         const loaded = await loadDesignIntoStudio(design);
+        recordHistoryPoint();
         setState((prev) => {
           const nextSections = { ...prev.sections };
           for (const id of SECTION_IDS) {
             if (loaded.assets[id]) {
-              disposeSectionAsset(prev.sections[id].asset);
               nextSections[id] = {
                 asset: loaded.assets[id] ?? null,
                 transform: loaded.transforms[id] ?? { ...DEFAULT_IMAGE_TRANSFORM },
@@ -285,7 +428,7 @@ export function StudioShell() {
         notify('Could not open design');
       }
     },
-    [notify],
+    [notify, recordHistoryPoint],
   );
 
   const handleDeleteDesign = useCallback(
@@ -306,24 +449,64 @@ export function StudioShell() {
     function onKeyDown(e: KeyboardEvent) {
       const target = e.target as HTMLElement | null;
       if (target && (target.tagName === 'INPUT' || target.tagName === 'TEXTAREA')) return;
-      if (e.metaKey || e.ctrlKey || e.altKey) return;
 
-      if (e.key === '1') handleSelectSection('purple');
-      else if (e.key === '2') handleSelectSection('gold');
-      else if (e.key === '3') handleSelectSection('red');
-      else if (e.key === '4') handleSelectSection('teal');
-      else if (e.key.toLowerCase() === 'u') fileInputRef.current?.click();
-      else if (e.key.toLowerCase() === 'g') {
+      const isMod = e.metaKey || e.ctrlKey;
+      if (isMod && !e.altKey) {
+        const k = e.key.toLowerCase();
+        if (k === 'z' && !e.shiftKey) {
+          e.preventDefault();
+          handleUndo();
+          return;
+        }
+        if ((k === 'z' && e.shiftKey) || k === 'y') {
+          e.preventDefault();
+          handleRedo();
+          return;
+        }
+      }
+
+      if (isMod || e.altKey) return;
+
+      if (saveOpen || galleryOpen) return;
+
+      if (stateRef.current.viewMode === 'compose') {
+        if (e.key === '1') handleSelectSection('purple');
+        else if (e.key === '2') handleSelectSection('gold');
+        else if (e.key === '3') handleSelectSection('red');
+        else if (e.key === '4') handleSelectSection('teal');
+        else if (e.key.toLowerCase() === 'u') fileInputRef.current?.click();
+        else if (e.key.toLowerCase() === 'r') {
+          recordHistoryPoint();
+          handleUpdateTransform(stateRef.current.activeSection, DEFAULT_IMAGE_TRANSFORM);
+        } else if (e.key === 'Enter' && target?.tagName !== 'BUTTON') {
+          handleEnterTileView();
+        }
+      }
+
+      if (e.key.toLowerCase() === 'g') {
         setState((prev) => ({ ...prev, showGuides: !prev.showGuides }));
-      } else if (e.key.toLowerCase() === 'r') {
-        handleUpdateTransform(stateRef.current.activeSection, DEFAULT_IMAGE_TRANSFORM);
       } else if (e.key === 'Escape') {
-        setOpenPanel(null);
+        if (openPanel) {
+          setOpenPanel(null);
+        } else if (stateRef.current.viewMode === 'tile') {
+          handleExitTileView();
+        }
       }
     }
     window.addEventListener('keydown', onKeyDown);
     return () => window.removeEventListener('keydown', onKeyDown);
-  }, [handleSelectSection, handleUpdateTransform]);
+  }, [
+    galleryOpen,
+    handleEnterTileView,
+    handleExitTileView,
+    handleRedo,
+    handleSelectSection,
+    handleUndo,
+    handleUpdateTransform,
+    openPanel,
+    recordHistoryPoint,
+    saveOpen,
+  ]);
 
   const filledSections = useMemo(
     () => ({
@@ -344,6 +527,8 @@ export function StudioShell() {
         state={state}
         onSelectSection={handleSelectSection}
         onUpdateTransform={handleUpdateTransform}
+        onUpdateTile={handleUpdateTile}
+        onGestureStart={recordHistoryPoint}
         onDropImage={handleLoadFileIntoSection}
       />
 
@@ -361,9 +546,9 @@ export function StudioShell() {
             align="left"
             title="Penta Symmetry Studio"
             items={[
-              'Full-viewport D5 symmetry canvas (72°/144° + mirror).',
-              'Print-ready 11×11" export at 350 DPI (3850 px / 792 pt).',
-              'Images stay client-side until you choose to save.',
+              'Upload images into the 4 shapes to build a 5-fold pattern.',
+              'Tap ✓ when finished to tile, scale, and save or export.',
+              'Sign in to save your designs and publish them on the site.',
             ]}
           />
         </div>
@@ -371,11 +556,19 @@ export function StudioShell() {
 
       {/* Top-right account pill */}
       <div className="fixed right-4 top-4 z-20 sm:right-5 sm:top-5">
-        <AuthMenu />
+        <AuthMenu onNotify={notify} />
       </div>
 
-      {/* Subtle empty-state icon trigger (minimal, no paragraph) */}
-      {!hasAnyImage && (
+      {/* Large Undo (left) & Redo (right) buttons visible in both views */}
+      <UndoRedoControls
+        canUndo={history.past.length > 0}
+        canRedo={history.future.length > 0}
+        onUndo={handleUndo}
+        onRedo={handleRedo}
+      />
+
+      {/* Subtle empty-state preset trigger (only in compose view) */}
+      {state.viewMode === 'compose' && !hasAnyImage && (
         <button
           type="button"
           onClick={() => void handleDemoArt()}
@@ -385,26 +578,38 @@ export function StudioShell() {
         </button>
       )}
 
-      {/* Floating popovers above bottom dock */}
-      {openPanel === 'adjust' && (
-        <TransformPopover
-          sectionId={state.activeSection}
-          hasImage={Boolean(activeSectionState.asset)}
-          transform={activeSectionState.transform}
-          backgroundColor={state.backgroundColor}
-          onChangeTransform={(patch) => handleUpdateTransform(state.activeSection, patch)}
-          onRemoveImage={() => handleRemoveImage(state.activeSection)}
-          onChangeBackground={(hex) => setState((prev) => ({ ...prev, backgroundColor: hex }))}
-        />
-      )}
+      {/* Floating popovers above bottom dock (click off anywhere to close) */}
+      <div ref={panelWrapRef}>
+        {state.viewMode === 'compose' && openPanel === 'adjust' && (
+          <TransformPopover
+            sectionId={state.activeSection}
+            hasImage={Boolean(activeSectionState.asset)}
+            transform={activeSectionState.transform}
+            backgroundColor={state.backgroundColor}
+            onStartGesture={recordHistoryPoint}
+            onChangeTransform={(patch) => handleUpdateTransform(state.activeSection, patch)}
+            onRemoveImage={() => handleRemoveImage(state.activeSection)}
+            onChangeBackground={handleChangeBackground}
+          />
+        )}
 
-      {openPanel === 'export' && (
-        <ExportMenu
-          exporting={exporting}
-          progress={exportProgress}
-          onExport={(fmt) => void handleExport(fmt)}
-        />
-      )}
+        {state.viewMode === 'tile' && openPanel === null && (
+          <TileControls
+            tile={state.tile}
+            onStartGesture={recordHistoryPoint}
+            onChangeTile={handleUpdateTile}
+          />
+        )}
+
+        {openPanel === 'export' && (
+          <ExportMenu
+            tiled={state.viewMode === 'tile'}
+            exporting={exporting}
+            progress={exportProgress}
+            onExport={(fmt) => void handleExport(fmt)}
+          />
+        )}
+      </div>
 
       {/* Hidden file picker */}
       <input
@@ -420,20 +625,27 @@ export function StudioShell() {
         }}
       />
 
-      <FloatingToolbar
-        activeSection={state.activeSection}
-        filledSections={filledSections}
-        showGuides={state.showGuides}
-        openPanel={openPanel}
-        onSelectSection={handleSelectSection}
-        onUploadClick={() => fileInputRef.current?.click()}
-        onToggleAdjust={() => setOpenPanel((p) => (p === 'adjust' ? null : 'adjust'))}
-        onToggleGuides={() => setState((prev) => ({ ...prev, showGuides: !prev.showGuides }))}
-        onDemoArt={() => void handleDemoArt()}
-        onOpenSave={() => void handleOpenSave()}
-        onOpenGallery={handleOpenGallery}
-        onToggleExport={() => setOpenPanel((p) => (p === 'export' ? null : 'export'))}
-      />
+      <div ref={toolbarWrapRef}>
+        <FloatingToolbar
+          viewMode={state.viewMode}
+          activeSection={state.activeSection}
+          filledSections={filledSections}
+          showGuides={state.showGuides}
+          tileLayout={state.tile.layout}
+          openPanel={openPanel}
+          onSelectSection={handleSelectSection}
+          onUploadClick={() => fileInputRef.current?.click()}
+          onToggleAdjust={() => setOpenPanel((p) => (p === 'adjust' ? null : 'adjust'))}
+          onToggleGuides={() => setState((prev) => ({ ...prev, showGuides: !prev.showGuides }))}
+          onDemoArt={() => void handleDemoArt()}
+          onEnterTileView={handleEnterTileView}
+          onExitTileView={handleExitTileView}
+          onChangeTileLayout={handleChangeTileLayout}
+          onOpenSave={() => void handleOpenSave()}
+          onOpenGallery={handleOpenGallery}
+          onToggleExport={() => setOpenPanel((p) => (p === 'export' ? null : 'export'))}
+        />
+      </div>
 
       {saveOpen && (
         <SaveModal

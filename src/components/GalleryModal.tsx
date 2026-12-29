@@ -86,7 +86,7 @@ export function GalleryModal({
               title="Gallery"
               items={[
                 'Tap any pattern to preview or load it onto the canvas.',
-                'Presets work offline; cloud saves sync with Google Sign-In.',
+                'Sign in to save your designs and publish them on the site.',
               ]}
             />
             <button

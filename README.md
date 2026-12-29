@@ -9,14 +9,17 @@ Default print export is locked to **11 × 11 inches at 350 DPI** (`3850 × 3850 
 ## Key Features
 
 - **Minimal $D_5$ fundamental domains**: Exact non-overlapping partition of the 36° symmetry wedge into **Core** (purple), **Star** (gold), **Shield** (red), and **Field** (teal) polygons.
+- **Large Undo / Redo & click-off dismissal**: Prominent left/right Undo & Redo controls across both views (with `Ctrl/Cmd+Z` and `Ctrl/Cmd+Shift+Z`), gesture-level history coalescing, and click-anywhere-outside dismissal for every popover and modal.
+- **Tiled Preview & Scale (`✓`)**: Click the check button when finished composing to tile your shape across the canvas in **Grid**, **Brick**, or **Mirror** repeat, adjust scale (`15%–100%`) or pan/pinch directly, then save or export the tiled result.
 - **Real-time responsive canvas**: Full-bleed `h-dvh` HTML Canvas with `ResizeObserver`, `devicePixelRatio` crispness (capped at 3×), seamless anti-aliasing bleed compensation, drag-to-pan, scroll/pinch-to-zoom, and drag-and-drop image upload directly onto any region.
 - **Client-side print export pipeline**:
   - **PDF** (`pdf-lib`): 792 × 792 pt square page embedding a 3850 × 3850 px JPEG (`q=0.92`) at true 350 DPI.
-  - **PSD** (`ag-psd`): Multi-layer PSD (`Background`, `Teal Field`, `Red Shields`, `Gold Petals`, `Purple Core`) with tight per-layer pixel bounds to cut peak browser RAM.
-  - **SVG** (Illustrator-native): 11 × 11 in (`viewBox="0 0 792 792"`) vector document with named layers, `<clipPath>` masks, embedded textures, and explicit $D_5$ transform groups.
+  - **JPG**: High-resolution 3850 × 3850 px JPEG (`q=0.95`) with JFIF `APP0` **350 DPI** metadata stamped in.
   - **PNG**: 3850 × 3850 px lossless PNG with an injected `pHYs` chunk (`13780` px/m = **350 DPI**).
-- **Save & Public Gallery**: Google Sign-In via Firebase (Auth + Firestore + Storage) with automatic offline/local fallback (`IndexedDB` + procedural starter presets) when Firebase keys are unset.
-- **Ultra-minimal UI**: Icon-first floating bottom dock, keyboard shortcuts (`1`–`4`, `U`, `G`, `R`, `Esc`), ARIA labels, and progressive-disclosure `i` popovers for every view.
+  - **PSD** (`ag-psd`): Multi-layer PSD (`Background`, `Teal Field`, `Red Shields`, `Gold Petals`, `Purple Core`) with tight per-layer pixel bounds (and tiled per-layer output in Tiled View).
+  - **SVG** (Illustrator-native): 11 × 11 in (`viewBox="0 0 792 792"`) vector document with named layers, `<clipPath>` masks, explicit $D_5$ transform groups, and `<pattern>` repeats when exported from Tiled View.
+- **Save & Public Gallery**: Sign in with Google to save designs and publish them to the site gallery (falls back cleanly to browser-local storage and starter presets on previews without sign-in configured).
+- **Ultra-minimal UI**: Icon-first floating bottom dock, keyboard shortcuts (`1`–`4`, `U`, `G`, `R`, `Enter`, `Ctrl/Cmd+Z`, `Esc`), ARIA labels, and progressive-disclosure `i` popovers for every view.
 
 ## Architecture & Hosting Choice
 
@@ -137,9 +140,11 @@ Connect this repository in the Cloudflare Dashboard with:
 
 - `1` / `2` / `3` / `4` — Select Core / Star / Shield / Field
 - `U` — Upload image to active section
-- `G` — Toggle symmetry guides
+- `G` — Toggle symmetry guides (or tile borders in Tiled View)
 - `R` — Reset active section transform
-- `Esc` — Close open popover or modal
+- `Enter` — Finish composing and switch to Tiled View (`✓`)
+- `Ctrl/Cmd+Z` / `Ctrl/Cmd+Shift+Z` (`Ctrl+Y`) — Undo / Redo
+- `Esc` — Close open popover or return from Tiled View to Edit
 
 ## Roadmap
 
