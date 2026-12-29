@@ -132,24 +132,30 @@ export function buildSymmetrySvg(options: BuildSvgOptions): string {
 
   if (options.tile) {
     const clampedScale = Math.max(0.15, Math.min(1.0, options.tile.scale));
+    const clampedGap = Math.max(0, Math.min(0.35, options.tile.gap));
     const tilePt = size * clampedScale;
+    const stepPt = tilePt * (1 + clampedGap);
     const isMirror = options.tile.layout === 'mirror';
     const isBrick = options.tile.layout === 'brick';
-    const patW = isMirror ? tilePt * 2 : tilePt;
-    const patH = isMirror || isBrick ? tilePt * 2 : tilePt;
-    const xOffset = center - tilePt / 2 + options.tile.offsetX * tilePt;
-    const yOffset = center - tilePt / 2 + options.tile.offsetY * tilePt;
+    const patW = isMirror ? stepPt * 2 : stepPt;
+    const patH = isMirror || isBrick ? stepPt * 2 : stepPt;
+    const xOffset = center - tilePt / 2 + options.tile.offsetX * stepPt;
+    const yOffset = center - tilePt / 2 + options.tile.offsetY * stepPt;
+    const patternTransformAttr =
+      Math.abs(options.tile.rotationDeg) > 0.001
+        ? ` patternTransform="rotate(${options.tile.rotationDeg.toFixed(2)} ${center} ${center})"`
+        : '';
 
     let patternBody = '';
     if (isMirror) {
       patternBody = `      <use href="#penta-tile-unit" transform="scale(${clampedScale.toFixed(5)})" />
-      <use href="#penta-tile-unit" transform="translate(${(tilePt * 2).toFixed(3)} 0) scale(-${clampedScale.toFixed(5)} ${clampedScale.toFixed(5)})" />
-      <use href="#penta-tile-unit" transform="translate(0 ${(tilePt * 2).toFixed(3)}) scale(${clampedScale.toFixed(5)} -${clampedScale.toFixed(5)})" />
-      <use href="#penta-tile-unit" transform="translate(${(tilePt * 2).toFixed(3)} ${(tilePt * 2).toFixed(3)}) scale(-${clampedScale.toFixed(5)} -${clampedScale.toFixed(5)})" />`;
+      <use href="#penta-tile-unit" transform="translate(${(stepPt + tilePt).toFixed(3)} 0) scale(-${clampedScale.toFixed(5)} ${clampedScale.toFixed(5)})" />
+      <use href="#penta-tile-unit" transform="translate(0 ${(stepPt + tilePt).toFixed(3)}) scale(${clampedScale.toFixed(5)} -${clampedScale.toFixed(5)})" />
+      <use href="#penta-tile-unit" transform="translate(${(stepPt + tilePt).toFixed(3)} ${(stepPt + tilePt).toFixed(3)}) scale(-${clampedScale.toFixed(5)} -${clampedScale.toFixed(5)})" />`;
     } else if (isBrick) {
       patternBody = `      <use href="#penta-tile-unit" transform="scale(${clampedScale.toFixed(5)})" />
-      <use href="#penta-tile-unit" transform="translate(${(-tilePt / 2).toFixed(3)} ${tilePt.toFixed(3)}) scale(${clampedScale.toFixed(5)})" />
-      <use href="#penta-tile-unit" transform="translate(${(tilePt / 2).toFixed(3)} ${tilePt.toFixed(3)}) scale(${clampedScale.toFixed(5)})" />`;
+      <use href="#penta-tile-unit" transform="translate(${(-stepPt / 2).toFixed(3)} ${stepPt.toFixed(3)}) scale(${clampedScale.toFixed(5)})" />
+      <use href="#penta-tile-unit" transform="translate(${(stepPt / 2).toFixed(3)} ${stepPt.toFixed(3)}) scale(${clampedScale.toFixed(5)})" />`;
     } else {
       patternBody = `      <use href="#penta-tile-unit" transform="scale(${clampedScale.toFixed(5)})" />`;
     }
@@ -163,11 +169,12 @@ ${clipDefs}${imageDefsBlock}
       <rect x="0" y="0" width="${size}" height="${size}" fill="${escapeXml(options.backgroundColor)}" />
 ${layerGroups.join('\n')}${guidesGroup}
     </g>
-    <pattern id="penta-tile-pattern" patternUnits="userSpaceOnUse" x="${xOffset.toFixed(3)}" y="${yOffset.toFixed(3)}" width="${patW.toFixed(3)}" height="${patH.toFixed(3)}">
+    <pattern id="penta-tile-pattern" patternUnits="userSpaceOnUse" x="${xOffset.toFixed(3)}" y="${yOffset.toFixed(3)}" width="${patW.toFixed(3)}" height="${patH.toFixed(3)}"${patternTransformAttr}>
 ${patternBody}
     </pattern>
   </defs>
   <g id="layer-tiled" data-name="Tiled Pattern">
+    <rect x="0" y="0" width="${size}" height="${size}" fill="${escapeXml(options.backgroundColor)}" />
     <rect x="0" y="0" width="${size}" height="${size}" fill="url(#penta-tile-pattern)" />
   </g>
 </svg>

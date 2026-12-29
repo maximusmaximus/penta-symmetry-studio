@@ -249,7 +249,7 @@ export function renderSymmetryPattern(
 
 /**
  * Computes tile placements that completely cover [0, width] x [0, height]
- * centered around the viewport midpoint, supporting grid, brick, and mirror layouts.
+ * centered around the viewport midpoint, supporting grid, brick, mirror, gap, and rotation.
  */
 export function computeTilePlacements(
   width: number,
@@ -258,36 +258,42 @@ export function computeTilePlacements(
 ): TilePlacement[] {
   const minDim = Math.max(1, Math.min(width, height));
   const clampedScale = Math.max(0.15, Math.min(1.0, tileSettings.scale));
+  const clampedGap = Math.max(0, Math.min(0.35, tileSettings.gap));
   const tileSize = Math.max(16, minDim * clampedScale);
+  const step = tileSize * (1 + clampedGap);
 
-  const periodX = tileSettings.layout === 'mirror' ? tileSize * 2 : tileSize;
-  const periodY = tileSettings.layout === 'mirror' ? tileSize * 2 : tileSize;
+  const periodX = tileSettings.layout === 'mirror' ? step * 2 : step;
+  const periodY = tileSettings.layout === 'mirror' ? step * 2 : step;
 
   // Wrap offsets modulo one full period so panning stays seamlessly infinite.
-  const rawShiftX = tileSettings.offsetX * tileSize;
-  const rawShiftY = tileSettings.offsetY * tileSize;
+  const rawShiftX = tileSettings.offsetX * step;
+  const rawShiftY = tileSettings.offsetY * step;
   const shiftX = ((rawShiftX % periodX) + periodX) % periodX;
   const shiftY = ((rawShiftY % periodY) + periodY) % periodY;
 
-  const centerX = width / 2 - tileSize / 2 + shiftX;
-  const centerY = height / 2 - tileSize / 2 + shiftY;
+  const isRotated = Math.abs(tileSettings.rotationDeg) > 0.001;
+  const coverW = isRotated ? Math.hypot(width, height) : width;
+  const coverH = isRotated ? Math.hypot(width, height) : height;
 
-  const minRow = Math.floor(-centerY / tileSize) - 1;
-  const maxRow = Math.ceil((height - centerY) / tileSize) + 1;
-  const minColBase = Math.floor(-centerX / tileSize) - 2;
-  const maxColBase = Math.ceil((width - centerX) / tileSize) + 2;
+  const centerX = coverW / 2 - tileSize / 2 + shiftX;
+  const centerY = coverH / 2 - tileSize / 2 + shiftY;
+
+  const minRow = Math.floor(-centerY / step) - 1;
+  const maxRow = Math.ceil((coverH - centerY) / step) + 1;
+  const minColBase = Math.floor(-centerX / step) - 2;
+  const maxColBase = Math.ceil((coverW - centerX) / step) + 2;
 
   const placements: TilePlacement[] = [];
   for (let row = minRow; row <= maxRow; row++) {
-    const y = centerY + row * tileSize;
-    if (y + tileSize < -0.5 || y > height + 0.5) continue;
+    const y = centerY + row * step;
+    if (y + tileSize < -0.5 || y > coverH + 0.5) continue;
 
     const brickOffset =
-      tileSettings.layout === 'brick' && Math.abs(row) % 2 === 1 ? tileSize / 2 : 0;
+      tileSettings.layout === 'brick' && Math.abs(row) % 2 === 1 ? step / 2 : 0;
 
     for (let col = minColBase; col <= maxColBase; col++) {
-      const x = centerX + col * tileSize + brickOffset;
-      if (x + tileSize < -0.5 || x > width + 0.5) continue;
+      const x = centerX + col * step + brickOffset;
+      if (x + tileSize < -0.5 || x > coverW + 0.5) continue;
 
       placements.push({
         x,
@@ -320,8 +326,20 @@ export function stampTiledSurface(
   }
 
   const placements = computeTilePlacements(width, height, tileSettings);
-  // Slight 0.5px overlap prevents faint hairline seams between adjacent scaled tiles.
-  const seamPad = 0.5;
+  const clampedGap = Math.max(0, Math.min(0.35, tileSettings.gap));
+  // Slight 0.5px overlap prevents hairline seams when tiles touch; zero overlap when gapped.
+  const seamPad = clampedGap > 0.001 ? 0 : 0.5;
+
+  const isRotated = Math.abs(tileSettings.rotationDeg) > 0.001;
+  const coverW = isRotated ? Math.hypot(width, height) : width;
+  const coverH = isRotated ? Math.hypot(width, height) : height;
+
+  ctx.save();
+  if (isRotated) {
+    ctx.translate(width / 2, height / 2);
+    ctx.rotate((tileSettings.rotationDeg * Math.PI) / 180);
+    ctx.translate(-coverW / 2, -coverH / 2);
+  }
 
   for (const p of placements) {
     ctx.save();
@@ -351,12 +369,12 @@ export function stampTiledSurface(
     const isLightBg =
       options.backgroundColor?.toLowerCase() === '#ffffff' ||
       options.backgroundColor?.toLowerCase() === '#f5f0e8';
-    ctx.save();
     ctx.strokeStyle = isLightBg ? 'rgba(15,23,42,0.18)' : 'rgba(255,255,255,0.18)';
     ctx.lineWidth = 1;
     for (const p of placements) {
       ctx.strokeRect(Math.round(p.x) + 0.5, Math.round(p.y) + 0.5, Math.round(p.size), Math.round(p.size));
     }
-    ctx.restore();
   }
+
+  ctx.restore();
 }

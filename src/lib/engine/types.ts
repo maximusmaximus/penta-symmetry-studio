@@ -37,9 +37,13 @@ export interface TileSettings {
   /** Tile side length as a fraction of the canvas shorter dimension (0.15 .. 1.0). */
   scale: number;
   layout: TileLayout;
-  /** Offset in fractions of one tile width/height (-0.5 .. 0.5 normalized visually via wrapping). */
+  /** Offset in fractions of one tile pitch. */
   offsetX: number;
   offsetY: number;
+  /** Gap between tiles as a fraction of tile side length (0 .. 0.35). */
+  gap: number;
+  /** Rotation of the tiled lattice around canvas center (-180 .. 180). */
+  rotationDeg: number;
 }
 
 export const DEFAULT_TILE_SETTINGS: TileSettings = {
@@ -47,6 +51,8 @@ export const DEFAULT_TILE_SETTINGS: TileSettings = {
   layout: 'grid',
   offsetX: 0,
   offsetY: 0,
+  gap: 0,
+  rotationDeg: 0,
 };
 
 export interface StudioState {

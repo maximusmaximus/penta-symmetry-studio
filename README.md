@@ -10,7 +10,7 @@ Default print export is locked to **11 × 11 inches at 350 DPI** (`3850 × 3850 
 
 - **Minimal $D_5$ fundamental domains**: Exact non-overlapping partition of the 36° symmetry wedge into **Core** (purple), **Star** (gold), **Shield** (red), and **Field** (teal) polygons.
 - **Large Undo / Redo & click-off dismissal**: Prominent left/right Undo & Redo controls across both views (with `Ctrl/Cmd+Z` and `Ctrl/Cmd+Shift+Z`), gesture-level history coalescing, and click-anywhere-outside dismissal for every popover and modal.
-- **Tiled Preview & Scale (`✓`)**: Click the check button when finished composing to tile your shape across the canvas in **Grid**, **Brick**, or **Mirror** repeat, adjust scale (`15%–100%`) or pan/pinch directly, then save or export the tiled result.
+- **Tiled Preview & Scale (`✓`)**: Click the check button when finished composing to tile your shape across the canvas in **Grid**, **Brick**, or **Mirror** repeat, adjust scale (`15%–100%`), **gap** (`0%–35%`), and **rotation** (`-180°–180°`), or pan/pinch directly, then save or export the tiled result.
 - **Real-time responsive canvas**: Full-bleed `h-dvh` HTML Canvas with `ResizeObserver`, `devicePixelRatio` crispness (capped at 3×), seamless anti-aliasing bleed compensation, drag-to-pan, scroll/pinch-to-zoom, and drag-and-drop image upload directly onto any region.
 - **Client-side print export pipeline**:
   - **PDF** (`pdf-lib`): 792 × 792 pt square page embedding a 3850 × 3850 px JPEG (`q=0.92`) at true 350 DPI.

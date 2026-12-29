@@ -119,10 +119,11 @@ describe('SVG export builder', () => {
         backgroundColor: '#0a0b0e',
         includeGuides: false,
         sections: {},
-        tile: { ...DEFAULT_TILE_SETTINGS, layout, scale: 0.34 },
+        tile: { ...DEFAULT_TILE_SETTINGS, layout, scale: 0.34, gap: 0.1, rotationDeg: 25 },
       });
       expect(svg).toContain('id="penta-tile-pattern"');
       expect(svg).toContain('fill="url(#penta-tile-pattern)"');
+      expect(svg).toContain('patternTransform="rotate(25.00 396 396)"');
       if (layout === 'mirror') {
         expect(svg.match(/<use href="#penta-tile-unit"/g)?.length).toBe(4);
       } else if (layout === 'brick') {

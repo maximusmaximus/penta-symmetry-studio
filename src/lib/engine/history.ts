@@ -58,7 +58,9 @@ export function snapshotsEqual(a: HistorySnapshot, b: HistorySnapshot): boolean 
     a.tile.scale !== b.tile.scale ||
     a.tile.layout !== b.tile.layout ||
     a.tile.offsetX !== b.tile.offsetX ||
-    a.tile.offsetY !== b.tile.offsetY
+    a.tile.offsetY !== b.tile.offsetY ||
+    a.tile.gap !== b.tile.gap ||
+    a.tile.rotationDeg !== b.tile.rotationDeg
   ) {
     return false;
   }

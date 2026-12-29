@@ -304,10 +304,15 @@ export function StudioCanvas({
         drag.capturedHistory = true;
         onGestureStart();
       }
-      const tilePx = Math.max(24, Math.min(width, height) * stateRef.current.tile.scale);
+      const tile = stateRef.current.tile;
+      const tilePx = Math.max(24, Math.min(width, height) * tile.scale);
+      const stepPx = Math.max(24, tilePx * (1 + tile.gap));
+      const rad = (-tile.rotationDeg * Math.PI) / 180;
+      const localDx = dx * Math.cos(rad) - dy * Math.sin(rad);
+      const localDy = dx * Math.sin(rad) + dy * Math.cos(rad);
       onUpdateTile({
-        offsetX: drag.startOffsetX + dx / tilePx,
-        offsetY: drag.startOffsetY + dy / tilePx,
+        offsetX: drag.startOffsetX + localDx / stepPx,
+        offsetY: drag.startOffsetY + localDy / stepPx,
       });
       return;
     }

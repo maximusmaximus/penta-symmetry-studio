@@ -29,16 +29,20 @@ describe('undo/redo history stack', () => {
     const s1 = { ...s0, backgroundColor: '#18181b' };
     stack = pushHistorySnapshot(stack, captureSnapshot(s0)).stack;
 
-    const s2 = { ...s1, backgroundColor: '#f5f0e8' };
+    const s2 = { ...s1, backgroundColor: '#f5f0e8', tile: { ...s1.tile, gap: 0.12, rotationDeg: 30 } };
     stack = pushHistorySnapshot(stack, captureSnapshot(s1)).stack;
 
     const u1 = stepUndo(stack, captureSnapshot(s2));
     expect(u1.target?.backgroundColor).toBe('#18181b');
+    expect(u1.target?.tile.gap).toBe(0);
+    expect(u1.target?.tile.rotationDeg).toBe(0);
     const restored1 = applySnapshot(s2, u1.target!);
     expect(restored1.backgroundColor).toBe('#18181b');
 
     const r1 = stepRedo(u1.stack, captureSnapshot(restored1));
     expect(r1.target?.backgroundColor).toBe('#f5f0e8');
+    expect(r1.target?.tile.gap).toBe(0.12);
+    expect(r1.target?.tile.rotationDeg).toBe(30);
 
     // New edit after undo clears future redo history
     const u2 = stepUndo(stack, captureSnapshot(s2));
@@ -69,7 +73,6 @@ describe('undo/redo history stack', () => {
     const p3 = pushHistorySnapshot(stack, captureSnapshot(s0), 2);
     stack = p3.stack;
 
-    // snapA was evicted while snapB remains in past.
     const orphans = findOrphanedAssets(p3.evicted, captureSnapshot(s0), stack);
     expect(orphans).toEqual([assetA]);
   });
@@ -89,10 +92,11 @@ describe('tile placement engine', () => {
           layout,
           offsetX: 0.15,
           offsetY: -0.22,
+          gap: 0,
+          rotationDeg: 0,
         });
         expect(placements.length).toBeGreaterThan(0);
 
-        // Verify all 4 viewport corners lie inside at least one placed tile.
         const corners = [
           { x: 0, y: 0 },
           { x: w, y: 0 },
@@ -109,12 +113,42 @@ describe('tile placement engine', () => {
     }
   });
 
+  it('expands coverage square when rotated and spaces tiles when gap > 0', () => {
+    const w = 1200;
+    const h = 800;
+    const diag = Math.hypot(w, h);
+    const rotated = computeTilePlacements(w, h, {
+      scale: 0.3,
+      layout: 'grid',
+      offsetX: 0,
+      offsetY: 0,
+      gap: 0,
+      rotationDeg: 35,
+    });
+    const coversDiagonal = rotated.some((p) => p.x + p.size >= diag - 0.5 && p.y + p.size >= diag - 0.5);
+    expect(coversDiagonal).toBe(true);
+
+    const gapped = computeTilePlacements(1000, 1000, {
+      scale: 0.3,
+      layout: 'grid',
+      offsetX: 0,
+      offsetY: 0,
+      gap: 0.2,
+      rotationDeg: 0,
+    });
+    const row0 = gapped.filter((p) => Math.abs(p.y - gapped[0].y) < 0.01).sort((a, b) => a.x - b.x);
+    expect(row0.length).toBeGreaterThan(1);
+    expect(row0[1].x - row0[0].x).toBeCloseTo(300 * 1.2, 5);
+  });
+
   it('alternates mirror flips in mirror mode', () => {
     const placements = computeTilePlacements(1000, 1000, {
       scale: 0.35,
       layout: 'mirror',
       offsetX: 0,
       offsetY: 0,
+      gap: 0,
+      rotationDeg: 0,
     });
     expect(placements.some((p) => p.flipX && !p.flipY)).toBe(true);
     expect(placements.some((p) => !p.flipX && p.flipY)).toBe(true);
