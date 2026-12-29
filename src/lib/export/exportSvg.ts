@@ -1,5 +1,10 @@
 import { blobToDataUrl, compressBlobForCloud } from '@/lib/engine/imageLoader';
-import { getUniqueGuideSegments } from '@/lib/engine/renderer';
+import {
+  HEX_MOTIF_FIT,
+  getHexLatticeMetrics,
+  getHexVertices,
+  getUniqueGuideSegments,
+} from '@/lib/engine/renderer';
 import type { ImageTransform, StudioState, TileSettings } from '@/lib/engine/types';
 import {
   EXPORT_PDF_PT,
@@ -39,7 +44,7 @@ const UNIQUE_GUIDE_SEGMENTS = getUniqueGuideSegments();
 /**
  * Generates an Adobe Illustrator-compatible SVG (11×11 in / 792×792 pt)
  * with explicit vector <clipPath> definitions and 10 D5 symmetry groups per layer.
- * When `tile` is provided, wraps the motif in a vector <pattern> covering the artboard.
+ * When `tile` is provided, wraps the motif in a hexagonal honeycomb vector <pattern>.
  */
 export function buildSymmetrySvg(options: BuildSvgOptions): string {
   const size = EXPORT_PDF_PT; // 792 pt = 11 in
@@ -111,7 +116,7 @@ export function buildSymmetrySvg(options: BuildSvgOptions): string {
   }
 
   let guidesGroup = '';
-  if (options.includeGuides !== false) {
+  if (options.includeGuides !== false && !options.tile) {
     const stroke = isLightBg ? 'rgba(15,23,42,0.22)' : 'rgba(255,255,255,0.26)';
     const pathParts = UNIQUE_GUIDE_SEGMENTS.map((seg) => {
       const x1 = (center + seg.a.x * scale).toFixed(2);
@@ -131,49 +136,82 @@ export function buildSymmetrySvg(options: BuildSvgOptions): string {
   const imageDefsBlock = imageDefs.length > 0 ? `\n${imageDefs.join('\n')}` : '';
 
   if (options.tile) {
-    const clampedScale = Math.max(0.15, Math.min(1.0, options.tile.scale));
-    const clampedGap = Math.max(0, Math.min(0.35, options.tile.gap));
-    const tilePt = size * clampedScale;
-    const stepPt = tilePt * (1 + clampedGap);
+    const { radius, orientation, dx, dy } = getHexLatticeMetrics(size, options.tile);
     const isMirror = options.tile.layout === 'mirror';
-    const isBrick = options.tile.layout === 'brick';
-    const patW = isMirror ? stepPt * 2 : stepPt;
-    const patH = isMirror || isBrick ? stepPt * 2 : stepPt;
-    const xOffset = center - tilePt / 2 + options.tile.offsetX * stepPt;
-    const yOffset = center - tilePt / 2 + options.tile.offsetY * stepPt;
+    const motifScale = radius / (center * HEX_MOTIF_FIT);
+    const hexClipPoints = getHexVertices(0, 0, radius, orientation)
+      .map((p) => `${p.x.toFixed(3)},${p.y.toFixed(3)}`)
+      .join(' ');
+
+    const patW = isMirror ? dx * 2 : orientation === 'pointy' ? dx : dx * 2;
+    const patH = orientation === 'pointy' ? dy * 2 : dy;
+    const xOffset = center + options.tile.offsetX * dx;
+    const yOffset = center + options.tile.offsetY * dy;
+
     const patternTransformAttr =
       Math.abs(options.tile.rotationDeg) > 0.001
         ? ` patternTransform="rotate(${options.tile.rotationDeg.toFixed(2)} ${center} ${center})"`
         : '';
 
-    let patternBody = '';
-    if (isMirror) {
-      patternBody = `      <use href="#penta-tile-unit" transform="scale(${clampedScale.toFixed(5)})" />
-      <use href="#penta-tile-unit" transform="translate(${(stepPt + tilePt).toFixed(3)} 0) scale(-${clampedScale.toFixed(5)} ${clampedScale.toFixed(5)})" />
-      <use href="#penta-tile-unit" transform="translate(0 ${(stepPt + tilePt).toFixed(3)}) scale(${clampedScale.toFixed(5)} -${clampedScale.toFixed(5)})" />
-      <use href="#penta-tile-unit" transform="translate(${(stepPt + tilePt).toFixed(3)} ${(stepPt + tilePt).toFixed(3)}) scale(-${clampedScale.toFixed(5)} -${clampedScale.toFixed(5)})" />`;
-    } else if (isBrick) {
-      patternBody = `      <use href="#penta-tile-unit" transform="scale(${clampedScale.toFixed(5)})" />
-      <use href="#penta-tile-unit" transform="translate(${(-stepPt / 2).toFixed(3)} ${stepPt.toFixed(3)}) scale(${clampedScale.toFixed(5)})" />
-      <use href="#penta-tile-unit" transform="translate(${(stepPt / 2).toFixed(3)} ${stepPt.toFixed(3)}) scale(${clampedScale.toFixed(5)})" />`;
-    } else {
-      patternBody = `      <use href="#penta-tile-unit" transform="scale(${clampedScale.toFixed(5)})" />`;
-    }
+    const cells: { cx: number; cy: number; flipX?: boolean; flipY?: boolean }[] =
+      orientation === 'pointy'
+        ? isMirror
+          ? [
+              { cx: 0, cy: 0, flipX: false, flipY: false },
+              { cx: dx, cy: 0, flipX: true, flipY: false },
+              { cx: dx * 2, cy: 0, flipX: false, flipY: false },
+              { cx: -dx / 2, cy: dy, flipX: true, flipY: true },
+              { cx: dx / 2, cy: dy, flipX: false, flipY: true },
+              { cx: dx * 1.5, cy: dy, flipX: true, flipY: true },
+              { cx: dx * 2.5, cy: dy, flipX: false, flipY: true },
+              { cx: 0, cy: dy * 2, flipX: false, flipY: false },
+              { cx: dx, cy: dy * 2, flipX: true, flipY: false },
+              { cx: dx * 2, cy: dy * 2, flipX: false, flipY: false },
+            ]
+          : [
+              { cx: 0, cy: 0 },
+              { cx: dx, cy: 0 },
+              { cx: dx / 2, cy: dy },
+              { cx: 0, cy: dy * 2 },
+              { cx: dx, cy: dy * 2 },
+            ]
+        : [
+            { cx: 0, cy: 0 },
+            { cx: dx * 2, cy: 0 },
+            { cx: dx, cy: dy / 2 },
+            { cx: 0, cy: dy },
+            { cx: dx * 2, cy: dy },
+          ];
+
+    const patternBody = cells
+      .map((cell) => {
+        const sx = cell.flipX ? -1 : 1;
+        const sy = cell.flipY ? -1 : 1;
+        const flipAttr = cell.flipX || cell.flipY ? ` scale(${sx} ${sy})` : '';
+        return `      <g transform="translate(${cell.cx.toFixed(3)} ${cell.cy.toFixed(3)})" clip-path="url(#penta-hex-clip)">\n        <use href="#penta-hex-motif"${flipAttr ? ` transform="${flipAttr.trim()}"` : ''} />\n      </g>`;
+      })
+      .join('\n');
 
     return `<?xml version="1.0" encoding="UTF-8"?>
 <svg xmlns="http://www.w3.org/2000/svg" width="11in" height="11in" viewBox="0 0 ${size} ${size}">
-  <title>Penta Symmetry Studio Tiled Pattern (11x11 in)</title>
+  <title>Penta Symmetry Studio Hex Tiled Pattern (11x11 in)</title>
   <defs>
 ${clipDefs}${imageDefsBlock}
+    <clipPath id="penta-hex-clip">
+      <polygon points="${hexClipPoints}" />
+    </clipPath>
     <g id="penta-tile-unit">
       <rect x="0" y="0" width="${size}" height="${size}" fill="${escapeXml(options.backgroundColor)}" />
-${layerGroups.join('\n')}${guidesGroup}
+${layerGroups.join('\n')}
+    </g>
+    <g id="penta-hex-motif">
+      <use href="#penta-tile-unit" transform="scale(${motifScale.toFixed(5)}) translate(${-center} ${-center})" />
     </g>
     <pattern id="penta-tile-pattern" patternUnits="userSpaceOnUse" x="${xOffset.toFixed(3)}" y="${yOffset.toFixed(3)}" width="${patW.toFixed(3)}" height="${patH.toFixed(3)}"${patternTransformAttr}>
 ${patternBody}
     </pattern>
   </defs>
-  <g id="layer-tiled" data-name="Tiled Pattern">
+  <g id="layer-tiled" data-name="Hex Tiled Pattern">
     <rect x="0" y="0" width="${size}" height="${size}" fill="${escapeXml(options.backgroundColor)}" />
     <rect x="0" y="0" width="${size}" height="${size}" fill="url(#penta-tile-pattern)" />
   </g>

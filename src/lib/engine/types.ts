@@ -31,24 +31,24 @@ export interface SectionState {
 
 export type ViewMode = 'compose' | 'tile';
 
-export type TileLayout = 'grid' | 'brick' | 'mirror';
+export type TileLayout = 'hex' | 'flat' | 'mirror';
 
 export interface TileSettings {
-  /** Tile side length as a fraction of the canvas shorter dimension (0.15 .. 1.0). */
+  /** Hexagon outer diameter (2R) as a fraction of the canvas shorter dimension (0.15 .. 1.0). */
   scale: number;
   layout: TileLayout;
-  /** Offset in fractions of one tile pitch. */
+  /** Offset in fractions of one hexagonal lattice pitch. */
   offsetX: number;
   offsetY: number;
-  /** Gap between tiles as a fraction of tile side length (0 .. 0.35). */
+  /** Uniform gap between adjacent hexagon sides as a fraction of cell radius (0 .. 0.35). */
   gap: number;
-  /** Rotation of the tiled lattice around canvas center (-180 .. 180). */
+  /** Rotation of the hex honeycomb around canvas center (-180 .. 180). */
   rotationDeg: number;
 }
 
 export const DEFAULT_TILE_SETTINGS: TileSettings = {
-  scale: 0.34,
-  layout: 'grid',
+  scale: 0.38,
+  layout: 'hex',
   offsetX: 0,
   offsetY: 0,
   gap: 0,

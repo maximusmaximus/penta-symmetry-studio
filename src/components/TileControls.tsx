@@ -60,9 +60,9 @@ export function TileControls({ tile, onStartGesture, onChangeTile }: TileControl
         <InfoPopover
           title="Tiled View"
           items={[
-            'Drag to shift the repeat; scroll or pinch to scale.',
-            'Adjust Gap for spacing or Rotate to angle the whole grid.',
-            'Save or export produces the exact tiled 11×11" file.',
+            'Drag to shift the honeycomb; scroll or pinch to scale.',
+            'Adjust Gap for even spacing along all 6 hex sides, or Rotate.',
+            'Save or export produces the exact hex-tiled 11×11" file.',
           ]}
         />
       </div>

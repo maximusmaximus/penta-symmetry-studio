@@ -1,6 +1,6 @@
 import { EXPORT_PX, RENDER_ORDER, type SectionId } from '@/lib/geometry/constants';
 import { getSectionMaxRadius } from '@/lib/geometry/domains';
-import { renderGuidesPass, renderSectionPass, stampTiledSurface } from './renderer';
+import { HEX_MOTIF_FIT, renderGuidesPass, renderSectionPass, stampTiledSurface } from './renderer';
 import type { StudioState } from './types';
 
 export type RenderSurface = OffscreenCanvas | HTMLCanvasElement;
@@ -72,6 +72,7 @@ async function renderSingleTileSurface(
     transparent?: boolean;
     includeGuides?: boolean;
     onlySection?: SectionId;
+    scaleFactor?: number;
     onProgress?: (progress: number) => void;
     progressCap?: number;
   },
@@ -98,7 +99,7 @@ async function renderSingleTileSurface(
       showGuides: false,
       originX: size / 2,
       originY: size / 2,
-      scale: size / 2,
+      scale: (size / 2) / (options.scaleFactor ?? 1),
     };
 
     const cap = options.progressCap ?? 0.85;
@@ -145,6 +146,7 @@ export async function renderHighResComposite(
         const tileCanvas = await renderSingleTileSurface(state, tilePx, {
           transparent: options.transparent,
           includeGuides: options.includeGuides,
+          scaleFactor: HEX_MOTIF_FIT,
           onProgress: options.onProgress,
           progressCap: 0.72,
         });
@@ -222,7 +224,7 @@ export function renderSectionLayerImageData(
           showGuides: false,
           originX: tilePx / 2,
           originY: tilePx / 2,
-          scale: tilePx / 2,
+          scale: tilePx / 2 / HEX_MOTIF_FIT,
         },
         sectionId,
       );

@@ -1,7 +1,7 @@
 import { RENDER_ORDER, type SectionId } from '@/lib/geometry/constants';
-import { FUNDAMENTAL_DOMAINS, createSectionPath2D, type Segment2D } from '@/lib/geometry/domains';
+import { FUNDAMENTAL_DOMAINS, createSectionPath2D, type Point2D, type Segment2D } from '@/lib/geometry/domains';
 import { D5_TRANSFORMS, applySymmetryTransform } from '@/lib/geometry/symmetry';
-import type { ImageTransform, SectionAsset, StudioState, TileSettings } from './types';
+import type { ImageTransform, SectionAsset, StudioState, TileLayout, TileSettings } from './types';
 
 export interface RenderOptions {
   width: number;
@@ -21,12 +21,58 @@ export interface RenderOptions {
   bleedEpsilon?: number;
 }
 
+/**
+ * Radial padding factor ensuring all 5 gold petals & 5 red shields (max r = 1.08)
+ * sit completely inside the 6 flat hexagon sides (apothem = 0.866 * R) with even teal framing.
+ */
+export const HEX_MOTIF_FIT = 1.28;
+
+export const SQRT3 = Math.sqrt(3);
+
 export interface TilePlacement {
-  x: number;
-  y: number;
-  size: number;
+  /** Center X coordinate in lattice space. */
+  cx: number;
+  /** Center Y coordinate in lattice space. */
+  cy: number;
+  /** Outer circumradius (center to vertex) of the hexagon. */
+  radius: number;
+  /** Orientation of the hexagon sides. */
+  orientation: 'pointy' | 'flat';
   flipX: boolean;
   flipY: boolean;
+}
+
+export function getHexOrientation(layout: TileLayout): 'pointy' | 'flat' {
+  return layout === 'flat' ? 'flat' : 'pointy';
+}
+
+export function getHexVertices(
+  cx: number,
+  cy: number,
+  radius: number,
+  orientation: 'pointy' | 'flat',
+): Point2D[] {
+  const startDeg = orientation === 'pointy' ? -90 : 0;
+  const pts: Point2D[] = [];
+  for (let i = 0; i < 6; i++) {
+    const rad = ((startDeg + i * 60) * Math.PI) / 180;
+    pts.push({
+      x: cx + Math.cos(rad) * radius,
+      y: cy + Math.sin(rad) * radius,
+    });
+  }
+  return pts;
+}
+
+function createHexPath2D(radius: number, orientation: 'pointy' | 'flat'): Path2D {
+  const pts = getHexVertices(0, 0, radius, orientation);
+  const path = new Path2D();
+  path.moveTo(pts[0].x, pts[0].y);
+  for (let i = 1; i < pts.length; i++) {
+    path.lineTo(pts[i].x, pts[i].y);
+  }
+  path.closePath();
+  return path;
 }
 
 export function getUniqueGuideSegments(): Segment2D[] {
@@ -248,8 +294,31 @@ export function renderSymmetryPattern(
 }
 
 /**
- * Computes tile placements that completely cover [0, width] x [0, height]
- * centered around the viewport midpoint, supporting grid, brick, mirror, gap, and rotation.
+ * Returns the exact pixel pitch (horizontal & vertical step) for a hexagonal honeycomb lattice.
+ */
+export function getHexLatticeMetrics(
+  minDim: number,
+  tileSettings: TileSettings,
+): {
+  radius: number;
+  cellRadius: number;
+  orientation: 'pointy' | 'flat';
+  dx: number;
+  dy: number;
+} {
+  const clampedScale = Math.max(0.15, Math.min(1.0, tileSettings.scale));
+  const clampedGap = Math.max(0, Math.min(0.35, tileSettings.gap));
+  const radius = Math.max(12, (minDim * clampedScale) / 2);
+  const cellRadius = radius * (1 + clampedGap);
+  const orientation = getHexOrientation(tileSettings.layout);
+  const dx = orientation === 'pointy' ? SQRT3 * cellRadius : 1.5 * cellRadius;
+  const dy = orientation === 'pointy' ? 1.5 * cellRadius : SQRT3 * cellRadius;
+  return { radius, cellRadius, orientation, dx, dy };
+}
+
+/**
+ * Computes edge-to-edge hexagonal honeycomb placements that completely cover [0, width] x [0, height]
+ * (or the full rotated diagonal square when rotationDeg != 0), sharing all 6 hex sides evenly.
  */
 export function computeTilePlacements(
   width: number,
@@ -257,17 +326,14 @@ export function computeTilePlacements(
   tileSettings: TileSettings,
 ): TilePlacement[] {
   const minDim = Math.max(1, Math.min(width, height));
-  const clampedScale = Math.max(0.15, Math.min(1.0, tileSettings.scale));
-  const clampedGap = Math.max(0, Math.min(0.35, tileSettings.gap));
-  const tileSize = Math.max(16, minDim * clampedScale);
-  const step = tileSize * (1 + clampedGap);
+  const { radius, cellRadius, orientation, dx, dy } = getHexLatticeMetrics(minDim, tileSettings);
+  const isMirror = tileSettings.layout === 'mirror';
 
-  const periodX = tileSettings.layout === 'mirror' ? step * 2 : step;
-  const periodY = tileSettings.layout === 'mirror' ? step * 2 : step;
+  const periodX = isMirror ? dx * 2 : dx;
+  const periodY = dy * 2;
 
-  // Wrap offsets modulo one full period so panning stays seamlessly infinite.
-  const rawShiftX = tileSettings.offsetX * step;
-  const rawShiftY = tileSettings.offsetY * step;
+  const rawShiftX = tileSettings.offsetX * dx;
+  const rawShiftY = tileSettings.offsetY * dy;
   const shiftX = ((rawShiftX % periodX) + periodX) % periodX;
   const shiftY = ((rawShiftY % periodY) + periodY) % periodY;
 
@@ -275,41 +341,69 @@ export function computeTilePlacements(
   const coverW = isRotated ? Math.hypot(width, height) : width;
   const coverH = isRotated ? Math.hypot(width, height) : height;
 
-  const centerX = coverW / 2 - tileSize / 2 + shiftX;
-  const centerY = coverH / 2 - tileSize / 2 + shiftY;
-
-  const minRow = Math.floor(-centerY / step) - 1;
-  const maxRow = Math.ceil((coverH - centerY) / step) + 1;
-  const minColBase = Math.floor(-centerX / step) - 2;
-  const maxColBase = Math.ceil((coverW - centerX) / step) + 2;
+  const originX = coverW / 2 + shiftX;
+  const originY = coverH / 2 + shiftY;
+  const pad = cellRadius * 2;
 
   const placements: TilePlacement[] = [];
-  for (let row = minRow; row <= maxRow; row++) {
-    const y = centerY + row * step;
-    if (y + tileSize < -0.5 || y > coverH + 0.5) continue;
 
-    const brickOffset =
-      tileSettings.layout === 'brick' && Math.abs(row) % 2 === 1 ? step / 2 : 0;
+  if (orientation === 'pointy') {
+    const minRow = Math.floor((-pad - originY) / dy) - 1;
+    const maxRow = Math.ceil((coverH + pad - originY) / dy) + 1;
+    const minCol = Math.floor((-pad - originX) / dx) - 2;
+    const maxCol = Math.ceil((coverW + pad - originX) / dx) + 2;
 
-    for (let col = minColBase; col <= maxColBase; col++) {
-      const x = centerX + col * step + brickOffset;
-      if (x + tileSize < -0.5 || x > coverW + 0.5) continue;
+    for (let row = minRow; row <= maxRow; row++) {
+      const cy = originY + row * dy;
+      if (cy + radius < -1 || cy - radius > coverH + 1) continue;
+      const rowOffset = Math.abs(row) % 2 === 1 ? dx / 2 : 0;
 
-      placements.push({
-        x,
-        y,
-        size: tileSize,
-        flipX: tileSettings.layout === 'mirror' && Math.abs(col) % 2 === 1,
-        flipY: tileSettings.layout === 'mirror' && Math.abs(row) % 2 === 1,
-      });
+      for (let col = minCol; col <= maxCol; col++) {
+        const cx = originX + col * dx + rowOffset;
+        if (cx + radius < -1 || cx - radius > coverW + 1) continue;
+        placements.push({
+          cx,
+          cy,
+          radius,
+          orientation,
+          flipX: isMirror && Math.abs(col) % 2 === 1,
+          flipY: isMirror && Math.abs(row) % 2 === 1,
+        });
+      }
+    }
+  } else {
+    // Flat-top hexagon lattice (columns interlock along vertical sides)
+    const minCol = Math.floor((-pad - originX) / dx) - 1;
+    const maxCol = Math.ceil((coverW + pad - originX) / dx) + 1;
+    const minRow = Math.floor((-pad - originY) / dy) - 2;
+    const maxRow = Math.ceil((coverH + pad - originY) / dy) + 2;
+
+    for (let col = minCol; col <= maxCol; col++) {
+      const cx = originX + col * dx;
+      if (cx + radius < -1 || cx - radius > coverW + 1) continue;
+      const colOffset = Math.abs(col) % 2 === 1 ? dy / 2 : 0;
+
+      for (let row = minRow; row <= maxRow; row++) {
+        const cy = originY + row * dy + colOffset;
+        if (cy + radius < -1 || cy - radius > coverH + 1) continue;
+        placements.push({
+          cx,
+          cy,
+          radius,
+          orientation,
+          flipX: false,
+          flipY: false,
+        });
+      }
     }
   }
+
   return placements;
 }
 
 /**
- * Stamps a pre-rendered square tile canvas across [0, width] x [0, height]
- * using the exact placement math shared between preview and high-res export.
+ * Stamps a pre-rendered square motif canvas clipped to exact 6-sided hexagons across
+ * [0, width] x [0, height], matching preview and high-res export 1:1.
  */
 export function stampTiledSurface(
   ctx: CanvasRenderingContext2D | OffscreenCanvasRenderingContext2D,
@@ -326,9 +420,14 @@ export function stampTiledSurface(
   }
 
   const placements = computeTilePlacements(width, height, tileSettings);
+  if (placements.length === 0) return;
+
   const clampedGap = Math.max(0, Math.min(0.35, tileSettings.gap));
-  // Slight 0.5px overlap prevents hairline seams when tiles touch; zero overlap when gapped.
-  const seamPad = clampedGap > 0.001 ? 0 : 0.5;
+  const radius = placements[0].radius;
+  const orientation = placements[0].orientation;
+  // Tiny outward expand closes 0.5px AA hairline seams when hexagons touch edge-to-edge.
+  const clipRadius = clampedGap > 0.001 ? radius : radius + 0.65;
+  const clipHexPath = createHexPath2D(clipRadius, orientation);
 
   const isRotated = Math.abs(tileSettings.rotationDeg) > 0.001;
   const coverW = isRotated ? Math.hypot(width, height) : width;
@@ -343,25 +442,12 @@ export function stampTiledSurface(
 
   for (const p of placements) {
     ctx.save();
+    ctx.translate(p.cx, p.cy);
+    ctx.clip(clipHexPath);
     if (p.flipX || p.flipY) {
-      ctx.translate(p.x + p.size / 2, p.y + p.size / 2);
       ctx.scale(p.flipX ? -1 : 1, p.flipY ? -1 : 1);
-      ctx.drawImage(
-        tileSurface,
-        -p.size / 2 - seamPad,
-        -p.size / 2 - seamPad,
-        p.size + seamPad * 2,
-        p.size + seamPad * 2,
-      );
-    } else {
-      ctx.drawImage(
-        tileSurface,
-        p.x - seamPad,
-        p.y - seamPad,
-        p.size + seamPad * 2,
-        p.size + seamPad * 2,
-      );
     }
+    ctx.drawImage(tileSurface, -clipRadius, -clipRadius, clipRadius * 2, clipRadius * 2);
     ctx.restore();
   }
 
@@ -369,10 +455,14 @@ export function stampTiledSurface(
     const isLightBg =
       options.backgroundColor?.toLowerCase() === '#ffffff' ||
       options.backgroundColor?.toLowerCase() === '#f5f0e8';
-    ctx.strokeStyle = isLightBg ? 'rgba(15,23,42,0.18)' : 'rgba(255,255,255,0.18)';
+    const guideHex = createHexPath2D(radius, orientation);
+    ctx.strokeStyle = isLightBg ? 'rgba(15,23,42,0.22)' : 'rgba(255,255,255,0.24)';
     ctx.lineWidth = 1;
     for (const p of placements) {
-      ctx.strokeRect(Math.round(p.x) + 0.5, Math.round(p.y) + 0.5, Math.round(p.size), Math.round(p.size));
+      ctx.save();
+      ctx.translate(p.cx, p.cy);
+      ctx.stroke(guideHex);
+      ctx.restore();
     }
   }
 

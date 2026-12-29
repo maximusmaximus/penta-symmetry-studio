@@ -1,7 +1,12 @@
 'use client';
 
 import { useCallback, useEffect, useRef, useState } from 'react';
-import { renderSymmetryPattern, stampTiledSurface } from '@/lib/engine/renderer';
+import {
+  HEX_MOTIF_FIT,
+  getHexLatticeMetrics,
+  renderSymmetryPattern,
+  stampTiledSurface,
+} from '@/lib/engine/renderer';
 import type { ImageTransform, StudioState, TileSettings } from '@/lib/engine/types';
 import type { SectionId } from '@/lib/geometry/constants';
 import { FUNDAMENTAL_DOMAINS } from '@/lib/geometry/domains';
@@ -107,7 +112,7 @@ export function StudioCanvas({
           highlightActive: false,
           originX: desired / 2,
           originY: desired / 2,
-          scale: desired / 2,
+          scale: desired / 2 / HEX_MOTIF_FIT,
         });
       }
 
@@ -305,14 +310,13 @@ export function StudioCanvas({
         onGestureStart();
       }
       const tile = stateRef.current.tile;
-      const tilePx = Math.max(24, Math.min(width, height) * tile.scale);
-      const stepPx = Math.max(24, tilePx * (1 + tile.gap));
+      const { dx: stepX, dy: stepY } = getHexLatticeMetrics(Math.min(width, height), tile);
       const rad = (-tile.rotationDeg * Math.PI) / 180;
       const localDx = dx * Math.cos(rad) - dy * Math.sin(rad);
       const localDy = dx * Math.sin(rad) + dy * Math.cos(rad);
       onUpdateTile({
-        offsetX: drag.startOffsetX + localDx / stepPx,
-        offsetY: drag.startOffsetY + localDy / stepPx,
+        offsetX: drag.startOffsetX + localDx / Math.max(24, stepX),
+        offsetY: drag.startOffsetY + localDy / Math.max(24, stepY),
       });
       return;
     }

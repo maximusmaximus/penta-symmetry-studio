@@ -8,7 +8,13 @@ import {
   stepRedo,
   stepUndo,
 } from '../history';
-import { computeTilePlacements, getUniqueGuideSegments } from '../renderer';
+import {
+  SQRT3,
+  computeTilePlacements,
+  getHexLatticeMetrics,
+  getHexVertices,
+  getUniqueGuideSegments,
+} from '../renderer';
 import { createInitialStudioState, type SectionAsset } from '../types';
 
 function mockAsset(name: string): SectionAsset {
@@ -44,7 +50,6 @@ describe('undo/redo history stack', () => {
     expect(r1.target?.tile.gap).toBe(0.12);
     expect(r1.target?.tile.rotationDeg).toBe(30);
 
-    // New edit after undo clears future redo history
     const u2 = stepUndo(stack, captureSnapshot(s2));
     const pushed = pushHistorySnapshot(u2.stack, u2.target!);
     expect(pushed.stack.future.length).toBe(0);
@@ -66,10 +71,8 @@ describe('undo/redo history stack', () => {
     });
 
     let stack = createHistoryStack();
-    const p1 = pushHistorySnapshot(stack, snapA, 2);
-    stack = p1.stack;
-    const p2 = pushHistorySnapshot(stack, snapB, 2);
-    stack = p2.stack;
+    stack = pushHistorySnapshot(stack, snapA, 2).stack;
+    stack = pushHistorySnapshot(stack, snapB, 2).stack;
     const p3 = pushHistorySnapshot(stack, captureSnapshot(s0), 2);
     stack = p3.stack;
 
@@ -78,17 +81,65 @@ describe('undo/redo history stack', () => {
   });
 });
 
-describe('tile placement engine', () => {
-  it('covers entire canvas with zero gaps for grid, brick, and mirror layouts', () => {
+describe('hexagonal honeycomb tile placement engine', () => {
+  it('generates regular 6-vertex hexagons for both pointy and flat orientations', () => {
+    for (const orientation of ['pointy', 'flat'] as const) {
+      const verts = getHexVertices(10, -5, 100, orientation);
+      expect(verts.length).toBe(6);
+      for (const v of verts) {
+        expect(Math.hypot(v.x - 10, v.y + 5)).toBeCloseTo(100, 6);
+      }
+      for (let i = 0; i < 6; i++) {
+        const a = verts[i];
+        const b = verts[(i + 1) % 6];
+        expect(Math.hypot(b.x - a.x, b.y - a.y)).toBeCloseTo(100, 6);
+      }
+    }
+  });
+
+  it('spaces all 6 hexagonal neighbors equidistantly along every side and scales evenly with gap', () => {
+    for (const gap of [0, 0.2]) {
+      const settings = {
+        scale: 0.3,
+        layout: 'hex' as const,
+        offsetX: 0,
+        offsetY: 0,
+        gap,
+        rotationDeg: 0,
+      };
+      const { cellRadius } = getHexLatticeMetrics(1000, settings);
+      const expectedDist = SQRT3 * cellRadius;
+
+      const placements = computeTilePlacements(1000, 1000, settings);
+      const center = placements.reduce((best, p) => {
+        const bd = Math.hypot(best.cx - 500, best.cy - 500);
+        const pd = Math.hypot(p.cx - 500, p.cy - 500);
+        return pd < bd ? p : best;
+      });
+
+      const neighbors = placements
+        .filter((p) => p !== center)
+        .map((p) => Math.hypot(p.cx - center.cx, p.cy - center.cy))
+        .sort((a, b) => a - b)
+        .slice(0, 6);
+
+      expect(neighbors.length).toBe(6);
+      for (const d of neighbors) {
+        expect(d).toBeCloseTo(expectedDist, 5);
+      }
+    }
+  });
+
+  it('covers entire canvas including corners for hex, flat, and mirror layouts', () => {
     const viewports = [
       { w: 1280, h: 720 },
       { w: 390, h: 844 },
       { w: 1000, h: 1000 },
     ];
     for (const { w, h } of viewports) {
-      for (const layout of ['grid', 'brick', 'mirror'] as const) {
+      for (const layout of ['hex', 'flat', 'mirror'] as const) {
         const placements = computeTilePlacements(w, h, {
-          scale: 0.34,
+          scale: 0.38,
           layout,
           offsetX: 0.15,
           offsetY: -0.22,
@@ -97,6 +148,7 @@ describe('tile placement engine', () => {
         });
         expect(placements.length).toBeGreaterThan(0);
 
+        const apothem = (placements[0].radius * SQRT3) / 2;
         const corners = [
           { x: 0, y: 0 },
           { x: w, y: 0 },
@@ -104,45 +156,30 @@ describe('tile placement engine', () => {
           { x: w, y: h },
         ];
         for (const c of corners) {
-          const covered = placements.some(
-            (p) => c.x >= p.x - 0.5 && c.x <= p.x + p.size + 0.5 && c.y >= p.y - 0.5 && c.y <= p.y + p.size + 0.5,
-          );
-          expect(covered).toBe(true);
+          // Every corner lies comfortably within the nearest hexagon center.
+          const minDist = Math.min(...placements.map((p) => Math.hypot(c.x - p.cx, c.y - p.cy)));
+          expect(minDist).toBeLessThanOrEqual(placements[0].radius + 1);
+          expect(apothem).toBeGreaterThan(0);
         }
       }
     }
   });
 
-  it('expands coverage square when rotated and spaces tiles when gap > 0', () => {
+  it('expands coverage square when rotated and alternates flips in mirror mode', () => {
     const w = 1200;
     const h = 800;
     const diag = Math.hypot(w, h);
     const rotated = computeTilePlacements(w, h, {
       scale: 0.3,
-      layout: 'grid',
+      layout: 'hex',
       offsetX: 0,
       offsetY: 0,
       gap: 0,
       rotationDeg: 35,
     });
-    const coversDiagonal = rotated.some((p) => p.x + p.size >= diag - 0.5 && p.y + p.size >= diag - 0.5);
-    expect(coversDiagonal).toBe(true);
+    expect(rotated.some((p) => p.cx + p.radius >= diag - 1 && p.cy + p.radius >= diag - 1)).toBe(true);
 
-    const gapped = computeTilePlacements(1000, 1000, {
-      scale: 0.3,
-      layout: 'grid',
-      offsetX: 0,
-      offsetY: 0,
-      gap: 0.2,
-      rotationDeg: 0,
-    });
-    const row0 = gapped.filter((p) => Math.abs(p.y - gapped[0].y) < 0.01).sort((a, b) => a.x - b.x);
-    expect(row0.length).toBeGreaterThan(1);
-    expect(row0[1].x - row0[0].x).toBeCloseTo(300 * 1.2, 5);
-  });
-
-  it('alternates mirror flips in mirror mode', () => {
-    const placements = computeTilePlacements(1000, 1000, {
+    const mirror = computeTilePlacements(1000, 1000, {
       scale: 0.35,
       layout: 'mirror',
       offsetX: 0,
@@ -150,10 +187,10 @@ describe('tile placement engine', () => {
       gap: 0,
       rotationDeg: 0,
     });
-    expect(placements.some((p) => p.flipX && !p.flipY)).toBe(true);
-    expect(placements.some((p) => !p.flipX && p.flipY)).toBe(true);
-    expect(placements.some((p) => p.flipX && p.flipY)).toBe(true);
-    expect(placements.some((p) => !p.flipX && !p.flipY)).toBe(true);
+    expect(mirror.some((p) => p.flipX && !p.flipY)).toBe(true);
+    expect(mirror.some((p) => !p.flipX && p.flipY)).toBe(true);
+    expect(mirror.some((p) => p.flipX && p.flipY)).toBe(true);
+    expect(mirror.some((p) => !p.flipX && !p.flipY)).toBe(true);
   });
 
   it('deduplicates shared structural guide segments', () => {

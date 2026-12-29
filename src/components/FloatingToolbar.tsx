@@ -5,11 +5,9 @@ import {
   Check,
   Download,
   FlipHorizontal2,
-  Grid2x2,
   Hexagon,
   LayoutGrid,
   Pencil,
-  Rows2,
   SlidersHorizontal,
   Upload,
 } from 'lucide-react';
@@ -17,6 +15,22 @@ import type { TileLayout, ViewMode } from '@/lib/engine/types';
 import { SECTION_IDS, type SectionId } from '@/lib/geometry/constants';
 import { FUNDAMENTAL_DOMAINS } from '@/lib/geometry/domains';
 import { InfoPopover } from './InfoPopover';
+
+function PointyHexIcon({ className }: { className?: string }) {
+  return (
+    <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinejoin="round" className={className} aria-hidden="true">
+      <polygon points="12,2.5 20.2,7.25 20.2,16.75 12,21.5 3.8,16.75 3.8,7.25" />
+    </svg>
+  );
+}
+
+function FlatHexIcon({ className }: { className?: string }) {
+  return (
+    <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinejoin="round" className={className} aria-hidden="true">
+      <polygon points="21.5,12 16.75,20.2 7.25,20.2 2.5,12 7.25,3.8 16.75,3.8" />
+    </svg>
+  );
+}
 
 interface FloatingToolbarProps {
   viewMode: ViewMode;
@@ -37,10 +51,14 @@ interface FloatingToolbarProps {
   onToggleExport: () => void;
 }
 
-const TILE_LAYOUTS: readonly { id: TileLayout; label: string; icon: typeof Grid2x2 }[] = [
-  { id: 'grid', label: 'Grid', icon: Grid2x2 },
-  { id: 'brick', label: 'Brick', icon: Rows2 },
-  { id: 'mirror', label: 'Mirror', icon: FlipHorizontal2 },
+const TILE_LAYOUTS: readonly {
+  id: TileLayout;
+  label: string;
+  renderIcon: (className: string) => React.ReactNode;
+}[] = [
+  { id: 'hex', label: 'Hex', renderIcon: (cls) => <PointyHexIcon className={cls} /> },
+  { id: 'flat', label: 'Flat Hex', renderIcon: (cls) => <FlatHexIcon className={cls} /> },
+  { id: 'mirror', label: 'Mirror Hex', renderIcon: (cls) => <FlipHorizontal2 className={cls} aria-hidden="true" /> },
 ];
 
 export function FloatingToolbar({
@@ -221,8 +239,8 @@ export function FloatingToolbar({
 
           <span className="mx-0.5 h-5 w-px shrink-0 bg-white/15" aria-hidden="true" />
 
-          <div className="flex items-center gap-1" role="radiogroup" aria-label="Tile layout">
-            {TILE_LAYOUTS.map(({ id, label, icon: Icon }) => {
+          <div className="flex items-center gap-1" role="radiogroup" aria-label="Hex tile layout">
+            {TILE_LAYOUTS.map(({ id, label, renderIcon }) => {
               const selected = tileLayout === id;
               return (
                 <button
@@ -230,7 +248,7 @@ export function FloatingToolbar({
                   type="button"
                   role="radio"
                   aria-checked={selected}
-                  aria-label={`${label} repeat`}
+                  aria-label={label}
                   title={label}
                   onClick={() => onChangeTileLayout(id)}
                   className={`flex h-8 w-8 items-center justify-center rounded-full transition focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-teal-400 sm:h-9 sm:w-9 ${
@@ -239,7 +257,7 @@ export function FloatingToolbar({
                       : 'text-zinc-300 hover:bg-white/10 hover:text-white'
                   }`}
                 >
-                  <Icon className="h-4 w-4" aria-hidden="true" />
+                  {renderIcon('h-4 w-4')}
                 </button>
               );
             })}
@@ -299,11 +317,11 @@ export function FloatingToolbar({
 
           <div className="ml-0.5 shrink-0">
             <InfoPopover
-              title="Tile & Save"
+              title="Hex Tile & Save"
               items={[
-                'Your shape is tiled across the canvas at the chosen scale.',
-                'Use Grid, Brick, or Mirror to change the repeat.',
-                'Export downloads the tiled layout in PDF, JPG, PNG, PSD, or SVG.',
+                'Your shape is tiled edge-to-edge along 6 hexagon sides.',
+                'Switch between Pointy Hex, Flat Hex, or Mirror Hex.',
+                'Save or export outputs the hex-tiled 11×11" print file.',
               ]}
             />
           </div>
