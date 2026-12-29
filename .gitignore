@@ -1,0 +1,23 @@
+# Dependencies
+node_modules/
+
+# Next.js build / static export
+.next/
+out/
+
+# Local environment secrets
+.env
+.env*.local
+
+# Cloudflare / Wrangler
+.wrangler/
+
+# Testing & logs
+coverage/
+*.log
+*.tsbuildinfo
+next-env.d.ts
+
+# OS files
+.DS_Store
+Thumbs.db

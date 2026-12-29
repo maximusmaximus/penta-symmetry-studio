@@ -1,0 +1,27 @@
+rules_version = '2';
+
+service cloud.firestore {
+  match /databases/{database}/documents {
+    match /designs/{designId} {
+      // Public designs are readable by everyone; private designs only by their owner.
+      allow read: if resource.data.isPublic == true
+                  || (request.auth != null && request.auth.uid == resource.data.authorId);
+
+      // Only authenticated users may create designs attributed to themselves.
+      allow create: if request.auth != null
+                    && request.resource.data.authorId == request.auth.uid
+                    && request.resource.data.title is string
+                    && request.resource.data.title.size() > 0
+                    && request.resource.data.title.size() <= 80
+                    && request.resource.data.isPublic is bool;
+
+      // Only the owner may update or delete their design.
+      allow update: if request.auth != null
+                    && resource.data.authorId == request.auth.uid
+                    && request.resource.data.authorId == resource.data.authorId;
+
+      allow delete: if request.auth != null
+                    && resource.data.authorId == request.auth.uid;
+    }
+  }
+}

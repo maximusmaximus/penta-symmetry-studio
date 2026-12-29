@@ -1,0 +1,36 @@
+{
+  "name": "penta-symmetry-studio",
+  "version": "1.0.0",
+  "private": true,
+  "description": "Full-viewport pentagonal symmetry design studio with 11x11\" @ 350 DPI PDF, PSD, SVG, and PNG exports.",
+  "scripts": {
+    "dev": "next dev",
+    "build": "next build",
+    "start": "next start",
+    "lint": "eslint .",
+    "typecheck": "tsc --noEmit",
+    "test": "vitest run",
+    "cf:deploy": "npx wrangler pages deploy out --project-name=penta-symmetry-studio"
+  },
+  "dependencies": {
+    "ag-psd": "^34.4.1",
+    "firebase": "^13.5.1",
+    "lucide-react": "^1.96.0",
+    "next": "^15.5.31",
+    "pdf-lib": "^1.17.1",
+    "react": "^19.2.9",
+    "react-dom": "^19.2.9"
+  },
+  "devDependencies": {
+    "@eslint/eslintrc": "^3.3.1",
+    "@tailwindcss/postcss": "^4.3.5",
+    "@types/node": "^22.0.0",
+    "@types/react": "^19.2.0",
+    "@types/react-dom": "^19.2.0",
+    "eslint": "^9.25.0",
+    "eslint-config-next": "^15.5.31",
+    "tailwindcss": "^4.3.5",
+    "typescript": "^5.8.0",
+    "vitest": "^5.1.2"
+  }
+}

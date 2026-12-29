@@ -1,99 +1,147 @@
 # Penta Symmetry Studio
 
-Full-viewport design tool for creating pentagonal symmetry patterns. Users upload images into minimal fundamental shapes; the app applies 5-fold rotational symmetry (72°/144°) and reflections, rendering a complete pattern that fills the viewport.
+Full-viewport design studio for creating pentagonal ($D_5$) symmetry patterns. Upload an image into any of the four minimal fundamental domain regions and watch 5-fold rotations (72° / 144°) and mirror reflections render in real time across the entire screen.
 
-Default export: 11×11 inches at 350 DPI (3850×3850 px).
-
-**Live repo goal:** Clean, researched requirements + production-ready scaffold for a public creative tool.
+Default print export is locked to **11 × 11 inches at 350 DPI** (`3850 × 3850 px`, `792 × 792 pt` PDF page).
 
 ## Key Features
 
-- Upload images for each fundamental section (minimal shapes provided)
-- Automatic masking via Canvas `clip()` / SVG `<clipPath>` per layer
-- Full viewport responsive rendering with devicePixelRatio handling
-- Generate complete symmetric pattern from base regions
-- Download:
-  - **PDF** (default 11×11" @ 350 DPI, print-ready)
-  - **PSD** (layered where possible via `ag-psd`)
-  - **SVG** / high-res PNG (Illustrator-compatible)
-- Google Sign-in to save designs
-- Public gallery of community contributions
-- Minimal on-screen text; explanations behind "i" icons (tooltips/modals)
+- **Minimal $D_5$ fundamental domains**: Exact non-overlapping partition of the 36° symmetry wedge into **Core** (purple), **Star** (gold), **Shield** (red), and **Field** (teal) polygons.
+- **Real-time responsive canvas**: Full-bleed `h-dvh` HTML Canvas with `ResizeObserver`, `devicePixelRatio` crispness (capped at 3×), seamless anti-aliasing bleed compensation, drag-to-pan, scroll/pinch-to-zoom, and drag-and-drop image upload directly onto any region.
+- **Client-side print export pipeline**:
+  - **PDF** (`pdf-lib`): 792 × 792 pt square page embedding a 3850 × 3850 px JPEG (`q=0.92`) at true 350 DPI.
+  - **PSD** (`ag-psd`): Multi-layer PSD (`Background`, `Teal Field`, `Red Shields`, `Gold Petals`, `Purple Core`) with tight per-layer pixel bounds to cut peak browser RAM.
+  - **SVG** (Illustrator-native): 11 × 11 in (`viewBox="0 0 792 792"`) vector document with named layers, `<clipPath>` masks, embedded textures, and explicit $D_5$ transform groups.
+  - **PNG**: 3850 × 3850 px lossless PNG with an injected `pHYs` chunk (`13780` px/m = **350 DPI**).
+- **Save & Public Gallery**: Google Sign-In via Firebase (Auth + Firestore + Storage) with automatic offline/local fallback (`IndexedDB` + procedural starter presets) when Firebase keys are unset.
+- **Ultra-minimal UI**: Icon-first floating bottom dock, keyboard shortcuts (`1`–`4`, `U`, `G`, `R`, `Esc`), ARIA labels, and progressive-disclosure `i` popovers for every view.
 
-## Researched Requirements
+## Architecture & Hosting Choice
 
-### Functional
-1. **Shape Template**: Central pentagon with irregular polygonal subdivisions matching the reference diagram (5-fold symmetry + left-right reflections). Provide minimal outline shapes only.
-2. **Image Upload**: Per-section upload. Each uploaded image is masked to its corresponding polygon(s).
-3. **Symmetry Engine**: Apply rotations of 72° (2π/5) and 144° (4π/5), plus reflections over symmetry axes, to tile the fundamental domains into the full pattern.
-4. **Viewport**: Full-bleed canvas that adapts to any screen size/orientation. Crisp on high-DPI displays.
-5. **Export**:
-   - PDF: Exactly 11×11 inches (792 pt square page). Embed raster at 350 DPI (3850 px). Use `pdf-lib`.
-   - PSD: Layered document with each masked section as a layer (`ag-psd` in browser; limitations noted).
-   - AI/Illustrator: Prefer SVG export (native) or PDF.
-6. **Save & Gallery**: Google OAuth (Firebase Auth). Store design metadata + preview in Firestore; images in Firebase Storage. Public read for gallery.
-7. **UI**: Almost no text. Icons + "i" buttons that open concise explanations (best practice: short, contextual, dismissible).
+| Layer | Choice | Why |
+|-------|--------|-----|
+| Framework | Next.js 15 (App Router) + TypeScript | Static export (`output: 'export'`) generates a fast, zero-server bundle in `out/` |
+| Styling | Tailwind CSS v4 | Utility-first minimal dark glass chrome |
+| Rendering | HTML Canvas + `Path2D` + `OffscreenCanvas` | Exact clipping masks, crisp DPR preview, memory-safe high-res export |
+| Export | `pdf-lib`, `ag-psd`, native SVG, pure-TS PNG `pHYs` | 100% client-side for speed and privacy |
+| Auth & Gallery | Firebase (Auth + Firestore + Storage) | Managed Google OAuth, public/private rules, zero backend maintenance |
+| Hosting & CI | **Cloudflare Pages** + GitHub Actions | Free unlimited bandwidth, instant PR previews, simple `out/` static deploy |
 
-### Non-Functional / Technical
-- **High-res export**: 3850×3850 canvas is ~15 MP. Use OffscreenCanvas or progressive rendering to avoid memory issues. JPEG quality ~0.92 for PDF.
-- **DPI math**: pixels = inches × DPI → 11 × 350 = 3850. PDF points = inches × 72 → 792 pt.
-- **Masking**: Canvas `ctx.clip()` after drawing Path2D, or SVG clipPath for vector fidelity. Client-side only for privacy.
-- **Responsive**: CSS viewport units + ResizeObserver. Preview at screen resolution; export at fixed physical size.
-- **Auth**: Firebase Google provider. No email/password required.
-- **CI/CD**: GitHub Actions → lint, type-check, build → deploy to Vercel on `main`.
-- **Accessibility**: Keyboard support for controls, ARIA on interactive elements, sufficient contrast.
+### Why Cloudflare Pages + Firebase (instead of Cloudflare-only)?
 
-## Recommended Stack
+Next.js static export deployed on **Cloudflare Pages** pairs cleanly with **Firebase** because Google Sign-In, per-user Storage rules, and public gallery queries require zero custom Worker OAuth/session plumbing. If you ever prefer a **100% Cloudflare-native** backend later, you can replace `src/lib/firebase/` with Cloudflare **Pages Functions** + **D1** (metadata) + **R2** (images) + **Cloudflare Access / custom Google OAuth**, while keeping the geometry, renderer, export pipeline, and UI untouched.
 
-| Layer | Choice | Rationale |
-|-------|--------|-----------|
-| Framework | Next.js 15 (App Router) + TypeScript | Modern React, easy Vercel deploy, good DX |
-| Styling | Tailwind CSS | Utility-first, minimal UI chrome |
-| Rendering | HTML Canvas + Path2D | Precise clipping, high-res export control |
-| Vector | SVG (for export) | Scalable, Illustrator-friendly |
-| PDF | pdf-lib | Proven client-side, embed high-res images |
-| PSD | ag-psd | Browser write support for basic layered PSD |
-| Auth/Storage | Firebase (Auth + Firestore + Storage) | Google Sign-in, simple gallery |
-| Deploy | Vercel | Zero-config Next.js |
-| CI | GitHub Actions | Standard, free for public repos |
+> Note: `public/_headers` sets `Cross-Origin-Opener-Policy: same-origin-allow-popups` so Firebase Google Sign-In popups work reliably on Cloudflare Pages.
 
-## Architecture Overview
+## Geometry & $D_5$ Symmetry
 
-```
-User uploads image → select section
-        ↓
-Image loaded into ImageBitmap
-        ↓
-Draw into canvas with clip(Path2D of section)
-        ↓
-Apply symmetry transforms (rotate / reflect) to fill canvas
-        ↓
-Preview (viewport) or Export (high-res OffscreenCanvas)
-        ↓
-PDF / PSD / SVG download OR save to Firebase
-```
+The fundamental domain spans the 36° wedge between vertex mirror axis $\vec{u}_0$ ($-90^\circ$) and edge-midpoint mirror axis $\vec{u}_1$ ($-54^\circ$):
 
-## Getting Started (Scaffold)
+| Key | Section | Color | Role |
+|-----|---------|-------|------|
+| `1` | Core | `#9333ea` (Purple) | Central pentagon core |
+| `2` | Star | `#f59e0b` (Gold) | Inner 5-point star petals |
+| `3` | Shield | `#ef4444` (Red) | Mid-ring crown shields |
+| `4` | Field | `#14b8a6` (Teal) | Outer background field extending past viewport edges |
+
+`D5_TRANSFORMS` applies all 10 group elements: rotations at `0°, 72°, 144°, 216°, 288°` and their horizontal mirror reflections. See `src/lib/geometry/domains.ts` and `src/lib/geometry/symmetry.ts`.
+
+## Export Specifications & Limitations
+
+- **DPI Math**: `11 in × 350 DPI = 3850 px` | `11 in × 72 pt/in = 792 pt`.
+- **Memory safety**: High-resolution exports use `OffscreenCanvas` (with `HTMLCanvasElement` fallback), yield to the main thread between section passes, release buffers immediately (`canvas.width = 0; canvas.height = 0`), and automatically step down (`3850 → 2750 → 2200 px`) on constrained devices rather than crashing the tab.
+- **Browser PSD limitations (`ag-psd`)**:
+  - Layers are rasterized pixels clipped to each symmetry region (live vector clipping masks and Photoshop smart objects are not emitted by browser-side `ag-psd` exports).
+  - Devices reporting `navigator.deviceMemory <= 4` start at `2750 px` (~250 DPI) to avoid browser OOM kills.
+  - For infinitely editable masks and vector paths, use the **SVG** export in Adobe Illustrator.
+
+## Local Development
 
 ```bash
 npm install
+cp .env.example .env.local   # Optional: leave blank for local IndexedDB gallery mode
 npm run dev
 ```
 
+Available scripts:
+
+- `npm run dev` — Start local Next.js dev server
+- `npm run typecheck` — Run strict TypeScript check (`tsc --noEmit`)
+- `npm run lint` — Run ESLint (`eslint .`)
+- `npm test` — Run Vitest unit tests (geometry + PNG DPI + SVG builder)
+- `npm run build` — Build static production export into `out/`
+- `npm run cf:deploy` — Deploy `out/` manually with Wrangler
+
+## Environment Variables & Firebase Setup
+
+All client-side variables are documented in [`.env.example`](.env.example):
+
+```env
+NEXT_PUBLIC_FIREBASE_API_KEY=
+NEXT_PUBLIC_FIREBASE_AUTH_DOMAIN=
+NEXT_PUBLIC_FIREBASE_PROJECT_ID=
+NEXT_PUBLIC_FIREBASE_STORAGE_BUCKET=
+NEXT_PUBLIC_FIREBASE_MESSAGING_SENDER_ID=
+NEXT_PUBLIC_FIREBASE_APP_ID=
+```
+
+To enable Google Sign-In and the cloud community gallery:
+
+1. Create a Firebase project and register a Web App to get the 6 config values above.
+2. Enable **Authentication → Sign-in method → Google**, and add your local & Cloudflare Pages domains to **Authorized domains**.
+3. Create **Firestore Database** and **Cloud Storage**, then deploy the included security rules:
+   - [`firestore.rules`](firestore.rules) (public read for `isPublic == true`, owner-only write/delete)
+   - [`storage.rules`](storage.rules) (public read, owner-only image uploads under 5 MB)
+4. Add a composite Firestore index on `designs` for `isPublic` (ASC) + `createdAt` (DESC) when prompted by Firebase.
+
+When those variables are omitted, the app seamlessly falls back to local browser storage (`IndexedDB`) plus built-in procedural starter presets.
+
+## Cloudflare Pages Deployment & CI/CD
+
+### Option A: GitHub Actions (already configured)
+
+Workflow: [`.github/workflows/ci-deploy.yml`](.github/workflows/ci-deploy.yml)
+
+- Runs on every push and PR to `main`: `npm ci` → `typecheck` → `lint` → `test` → `build`.
+- Deploys `out/` to Cloudflare Pages on `main` (Production) and on same-repo PRs (Preview).
+- Skips deployment cleanly if Cloudflare secrets are not configured yet.
+
+Required GitHub repository secrets (**Settings → Secrets and variables → Actions**):
+
+- `CLOUDFLARE_API_TOKEN` (Cloudflare API token with `Cloudflare Pages: Edit` permission)
+- `CLOUDFLARE_ACCOUNT_ID`
+- Optional variable: `CLOUDFLARE_PAGES_PROJECT` (defaults to `penta-symmetry-studio`)
+- Optional secrets for cloud Auth/Gallery builds: `NEXT_PUBLIC_FIREBASE_*` (all 6 keys)
+
+### Option B: Direct Cloudflare Pages Git Connection
+
+Connect this repository in the Cloudflare Dashboard with:
+
+- **Framework preset**: Next.js (Static HTML Export)
+- **Production branch**: `main`
+- **Build command**: `npm run build`
+- **Build output directory**: `out`
+- **Environment variables**: Add the 6 `NEXT_PUBLIC_FIREBASE_*` keys if using Firebase
+
+## Keyboard Shortcuts
+
+- `1` / `2` / `3` / `4` — Select Core / Star / Shield / Field
+- `U` — Upload image to active section
+- `G` — Toggle symmetry guides
+- `R` — Reset active section transform
+- `Esc` — Close open popover or modal
+
 ## Roadmap
 
-- [ ] Precise Path2D definitions for all fundamental polygons (from reference diagram)
-- [ ] Symmetry transform engine (rotate + reflect)
-- [ ] Full-viewport interactive canvas
-- [ ] Export pipeline (PDF @ 350 DPI, PSD, SVG)
-- [ ] Firebase Google Auth + gallery
-- [ ] Minimal UI with "i" explanations
-- [ ] CI/CD + Vercel deploy
+- [x] Exact `Path2D` definitions for all 4 fundamental domain polygons
+- [x] Complete $D_5$ symmetry transform engine (72°/144° rotations + mirror reflections)
+- [x] Full-viewport interactive responsive canvas with DPR & pointer controls
+- [x] Client-side export pipeline (PDF @ 350 DPI, layered PSD, Illustrator SVG, 350 DPI PNG)
+- [x] Firebase Google Auth, Firestore/Storage gallery, and local IndexedDB fallback
+- [x] Minimal icon-first UI with `i` progressive-disclosure popovers
+- [x] GitHub Actions CI/CD + Cloudflare Pages configuration (`wrangler.jsonc`, `public/_headers`)
+- [x] Unit tests for geometry, $D_5$ hit-testing, PNG DPI chunk injection, and SVG generation
 
 ## License
 
 MIT
-
----
-
-*Requirements researched from production client-side PDF pipelines (pdf-lib + canvas), PSD writing (ag-psd), and modern Next.js + Firebase patterns. Default physical size locked at 11×11" @ 350 DPI for print readiness.*
