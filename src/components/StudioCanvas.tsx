@@ -21,6 +21,13 @@ interface StudioCanvasProps {
   onDropImage: (id: SectionId, file: File) => void;
 }
 
+function wrapAngleDeg(deg: number): number {
+  let a = deg % 360;
+  if (a > 180) a -= 360;
+  if (a < -180) a += 360;
+  return a;
+}
+
 export function StudioCanvas({
   state,
   onSelectSection,
@@ -56,7 +63,9 @@ export function StudioCanvas({
   const pinchStartRef = useRef<{
     mode: 'compose' | 'tile';
     distance: number;
+    angleRad: number;
     scale: number;
+    rotationDeg: number;
     section: SectionId;
   } | null>(null);
   const wheelGestureRef = useRef<{ active: boolean; timer: number | null }>({
@@ -224,21 +233,27 @@ export function StudioCanvas({
 
     if (pointersRef.current.size === 2) {
       const pts = Array.from(pointersRef.current.values());
-      const dist = Math.hypot(pts[0].x - pts[1].x, pts[0].y - pts[1].y);
+      const dist = Math.hypot(pts[1].x - pts[0].x, pts[1].y - pts[0].y);
+      const angleRad = Math.atan2(pts[1].y - pts[0].y, pts[1].x - pts[0].x);
       onGestureStart();
       if (current.viewMode === 'tile') {
         pinchStartRef.current = {
           mode: 'tile',
           distance: Math.max(10, dist),
+          angleRad,
           scale: current.tile.scale,
+          rotationDeg: current.tile.rotationDeg,
           section: current.activeSection,
         };
       } else {
         const section = current.activeSection;
+        const secTransform = current.sections[section].transform;
         pinchStartRef.current = {
           mode: 'compose',
           distance: Math.max(10, dist),
-          scale: current.sections[section].transform.scale,
+          angleRad,
+          scale: secTransform.scale,
+          rotationDeg: secTransform.rotationDeg,
           section,
         };
       }
@@ -289,14 +304,22 @@ export function StudioCanvas({
 
     if (pointersRef.current.size === 2 && pinchStartRef.current) {
       const pts = Array.from(pointersRef.current.values());
-      const dist = Math.hypot(pts[0].x - pts[1].x, pts[0].y - pts[1].y);
+      const dist = Math.hypot(pts[1].x - pts[0].x, pts[1].y - pts[0].y);
+      const angleRad = Math.atan2(pts[1].y - pts[0].y, pts[1].x - pts[0].x);
       const ratio = dist / pinchStartRef.current.distance;
+      const deltaDeg = ((angleRad - pinchStartRef.current.angleRad) * 180) / Math.PI;
+      const nextRotationDeg = wrapAngleDeg(pinchStartRef.current.rotationDeg + deltaDeg);
+
       if (pinchStartRef.current.mode === 'tile') {
         const nextScale = Math.max(0.15, Math.min(1.0, pinchStartRef.current.scale * ratio));
-        onUpdateTile({ scale: nextScale });
+        onUpdateTile({ scale: nextScale, rotationDeg: Math.round(nextRotationDeg) });
       } else {
+        if (!stateRef.current.sections[pinchStartRef.current.section].asset) return;
         const nextScale = Math.max(0.35, Math.min(4, pinchStartRef.current.scale * ratio));
-        onUpdateTransform(pinchStartRef.current.section, { scale: nextScale });
+        onUpdateTransform(pinchStartRef.current.section, {
+          scale: nextScale,
+          rotationDeg: Math.round(nextRotationDeg),
+        });
       }
       return;
     }
@@ -374,6 +397,18 @@ export function StudioCanvas({
       wheelGestureRef.current.active = false;
       wheelGestureRef.current.timer = null;
     }, 320);
+
+    if (e.shiftKey) {
+      const stepDeg = e.deltaY < 0 ? 4 : -4;
+      if (current.viewMode === 'tile') {
+        onUpdateTile({ rotationDeg: Math.round(wrapAngleDeg(current.tile.rotationDeg + stepDeg)) });
+        return;
+      }
+      const active = current.activeSection;
+      const nextRot = wrapAngleDeg(current.sections[active].transform.rotationDeg + stepDeg);
+      onUpdateTransform(active, { rotationDeg: Math.round(nextRot) });
+      return;
+    }
 
     const factor = e.deltaY < 0 ? 1.07 : 1 / 1.07;
     if (current.viewMode === 'tile') {

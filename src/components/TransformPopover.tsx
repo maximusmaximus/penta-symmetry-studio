@@ -76,8 +76,8 @@ export function TransformPopover({
             title="Adjust"
             items={[
               'Drag on canvas to pan the selected image.',
-              'Scroll or pinch to zoom in/out.',
-              'Press R to reset zoom, rotation, and pan.',
+              'Pinch with two fingers to zoom and twist to rotate.',
+              'Use scroll to zoom, Shift + scroll to rotate, or R to reset.',
             ]}
           />
         </div>

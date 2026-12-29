@@ -63,9 +63,9 @@ export function TileControls({ tile, onStartGesture, onChangeTile }: TileControl
         <InfoPopover
           title="Pentagon Tiling"
           items={[
-            'Drag to shift the pattern; scroll or pinch to scale.',
+            'Drag to shift the pattern; pinch to scale and twist to rotate.',
             'Slide Gap below 0% to overlap pentagons (down to -50%), or above 0% for space.',
-            'Rotate angles the entire pattern; saves/exports match exactly.',
+            'Rotate angles the entire pattern; saves and exports match exactly.',
           ]}
         />
       </div>

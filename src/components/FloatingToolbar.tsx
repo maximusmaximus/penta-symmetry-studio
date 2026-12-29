@@ -5,16 +5,17 @@ import {
   Check,
   Download,
   FlipHorizontal2,
+  Info,
   LayoutGrid,
   Pencil,
   Pentagon,
   SlidersHorizontal,
   Upload,
+  X,
 } from 'lucide-react';
 import type { TileLayout, ViewMode } from '@/lib/engine/types';
 import { SECTION_IDS, type SectionId } from '@/lib/geometry/constants';
 import { FUNDAMENTAL_DOMAINS } from '@/lib/geometry/domains';
-import { InfoPopover } from './InfoPopover';
 
 function InterlockPentagonIcon({ className }: { className?: string }) {
   return (
@@ -34,6 +35,7 @@ interface FloatingToolbarProps {
   openPanel: 'adjust' | 'export' | null;
   uploadFlashKey: number;
   onSelectSection: (id: SectionId) => void;
+  onRemoveSectionImage: (id: SectionId) => void;
   onUploadClick: () => void;
   onToggleAdjust: () => void;
   onToggleGuides: () => void;
@@ -43,6 +45,7 @@ interface FloatingToolbarProps {
   onOpenSave: () => void;
   onOpenGallery: () => void;
   onToggleExport: () => void;
+  onOpenDocs: () => void;
 }
 
 const TILE_LAYOUTS: readonly {
@@ -64,6 +67,7 @@ export function FloatingToolbar({
   openPanel,
   uploadFlashKey,
   onSelectSection,
+  onRemoveSectionImage,
   onUploadClick,
   onToggleAdjust,
   onToggleGuides,
@@ -73,6 +77,7 @@ export function FloatingToolbar({
   onOpenSave,
   onOpenGallery,
   onToggleExport,
+  onOpenDocs,
 }: FloatingToolbarProps) {
   return (
     <nav
@@ -88,33 +93,42 @@ export function FloatingToolbar({
               const selected = activeSection === id;
               const filled = filledSections[id];
               return (
-                <button
-                  key={id}
-                  type="button"
-                  role="radio"
-                  aria-checked={selected}
-                  aria-label={`${domain.label} (${domain.hotkey})`}
-                  title={`${domain.label} (${domain.hotkey})`}
-                  onClick={() => onSelectSection(id)}
-                  className={`relative flex h-8 w-8 items-center justify-center rounded-full transition focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-purple-400 sm:h-9 sm:w-9 ${
-                    selected ? 'bg-white/15 ring-2 ring-white/75' : 'hover:bg-white/10'
-                  }`}
-                >
-                  <span
-                    className="h-4 w-4 rounded-full transition-transform"
-                    style={{
-                      backgroundColor: domain.color,
-                      transform: selected ? 'scale(1.08)' : 'scale(0.95)',
-                      opacity: filled || selected ? 1 : 0.65,
-                    }}
-                  />
-                  {filled && (
+                <div key={id} className="relative flex items-center justify-center">
+                  <button
+                    type="button"
+                    role="radio"
+                    aria-checked={selected}
+                    aria-label={`${domain.label} (${domain.hotkey})`}
+                    title={`${domain.label} (${domain.hotkey})`}
+                    onClick={() => onSelectSection(id)}
+                    className={`flex h-8 w-8 items-center justify-center rounded-full transition focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-purple-400 sm:h-9 sm:w-9 ${
+                      selected ? 'bg-white/15 ring-2 ring-white/75' : 'hover:bg-white/10'
+                    }`}
+                  >
                     <span
-                      aria-hidden="true"
-                      className="absolute bottom-1 right-1 h-1.5 w-1.5 rounded-full bg-white ring-1 ring-zinc-950"
+                      className="h-4 w-4 rounded-full transition-transform"
+                      style={{
+                        backgroundColor: domain.color,
+                        transform: selected ? 'scale(1.08)' : 'scale(0.95)',
+                        opacity: filled || selected ? 1 : 0.65,
+                      }}
                     />
+                  </button>
+                  {filled && (
+                    <button
+                      type="button"
+                      onClick={(e) => {
+                        e.stopPropagation();
+                        onRemoveSectionImage(id);
+                      }}
+                      aria-label={`Remove ${domain.label} image`}
+                      title={`Remove ${domain.label} image`}
+                      className="absolute -left-0.5 -top-0.5 z-10 flex h-4 w-4 items-center justify-center rounded-full border border-white/60 bg-zinc-950 text-white shadow transition hover:border-red-300 hover:bg-red-500 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-red-400"
+                    >
+                      <X className="h-2.5 w-2.5 stroke-[2.75]" aria-hidden="true" />
+                    </button>
                   )}
-                </button>
+                </div>
               );
             })}
           </div>
@@ -209,23 +223,22 @@ export function FloatingToolbar({
           <button
             type="button"
             onClick={onEnterTileView}
-            aria-label="Done — tile and export (Enter)"
-            title="Done · Tile"
+            aria-label="Done - tile and export (Enter)"
+            title="Done - Tile"
             className="ml-0.5 flex h-8 w-8 shrink-0 items-center justify-center rounded-full bg-emerald-500 text-zinc-950 shadow-lg shadow-emerald-500/25 transition hover:scale-105 hover:bg-emerald-400 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-emerald-300 sm:h-9 sm:w-9"
           >
             <Check className="h-4 w-4 stroke-[2.75]" aria-hidden="true" />
           </button>
 
-          <div className="ml-0.5 shrink-0">
-            <InfoPopover
-              title="Penta Symmetry"
-              items={[
-                'Tap any colored shape (or keys 1–4) to pick a layer.',
-                'The Upload icon flashes — tap it (or drag/drop) to fill that layer.',
-                'Use Single / Tile (or ✓) to tile pentagons and export.',
-              ]}
-            />
-          </div>
+          <button
+            type="button"
+            onClick={onOpenDocs}
+            aria-label="Open documentation and features"
+            title="Info & Docs"
+            className="ml-0.5 flex h-7 w-7 shrink-0 items-center justify-center rounded-full border border-white/15 bg-white/5 text-zinc-300 transition hover:border-white/30 hover:bg-white/15 hover:text-white focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-purple-400"
+          >
+            <Info className="h-3.5 w-3.5" aria-hidden="true" />
+          </button>
         </>
       ) : (
         <>
@@ -318,16 +331,15 @@ export function FloatingToolbar({
             <Download className="h-4 w-4" aria-hidden="true" />
           </button>
 
-          <div className="ml-0.5 shrink-0">
-            <InfoPopover
-              title="Pentagon Tile & Save"
-              items={[
-                'Your pentagon tiles as interlocking, upright, or mirrored pentagons.',
-                'Slide Gap below 0% to overlap shapes into layered patterns.',
-                'Save or export outputs the tiled 11×11" print file.',
-              ]}
-            />
-          </div>
+          <button
+            type="button"
+            onClick={onOpenDocs}
+            aria-label="Open documentation and features"
+            title="Info & Docs"
+            className="ml-0.5 flex h-7 w-7 shrink-0 items-center justify-center rounded-full border border-white/15 bg-white/5 text-zinc-300 transition hover:border-white/30 hover:bg-white/15 hover:text-white focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-purple-400"
+          >
+            <Info className="h-3.5 w-3.5" aria-hidden="true" />
+          </button>
         </>
       )}
     </nav>

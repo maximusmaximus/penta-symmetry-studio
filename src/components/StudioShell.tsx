@@ -45,14 +45,15 @@ import {
 } from '@/lib/firebase/gallery';
 import { SECTION_IDS, type SectionId } from '@/lib/geometry/constants';
 import { FUNDAMENTAL_DOMAINS } from '@/lib/geometry/domains';
+import { Info } from 'lucide-react';
 import { AuthMenu } from './AuthMenu';
 import { useAuth } from './AuthProvider';
 import { ExportMenu, type ExportFormat } from './ExportMenu';
 import { FloatingToolbar } from './FloatingToolbar';
 import { GalleryModal } from './GalleryModal';
-import { InfoPopover } from './InfoPopover';
 import { SaveModal } from './SaveModal';
 import { StudioCanvas } from './StudioCanvas';
+import { StudioDocsModal } from './StudioDocsModal';
 import { TileControls } from './TileControls';
 import { TransformPopover } from './TransformPopover';
 import { UndoRedoControls } from './UndoRedoControls';
@@ -79,6 +80,7 @@ export function StudioShell() {
   const [saving, setSaving] = useState(false);
 
   const [galleryOpen, setGalleryOpen] = useState(false);
+  const [docsOpen, setDocsOpen] = useState(false);
   const [galleryTab, setGalleryTab] = useState<'community' | 'mine'>('community');
   const [galleryItems, setGalleryItems] = useState<DesignRecord[]>([]);
   const [galleryLoading, setGalleryLoading] = useState(false);
@@ -456,7 +458,7 @@ export function StudioShell() {
 
       if (isMod || e.altKey) return;
 
-      if (saveOpen || galleryOpen) return;
+      if (saveOpen || galleryOpen || docsOpen) return;
 
       if (stateRef.current.viewMode === 'compose') {
         if (e.key === '1') handleSelectSection('purple');
@@ -485,6 +487,7 @@ export function StudioShell() {
     window.addEventListener('keydown', onKeyDown);
     return () => window.removeEventListener('keydown', onKeyDown);
   }, [
+    docsOpen,
     galleryOpen,
     handleEnterTileView,
     handleExitTileView,
@@ -530,16 +533,18 @@ export function StudioShell() {
             <polygon points="12,12 21.5,8.9 17.9,20.1" fill="#c03346" />
           </svg>
           <span className="text-xs font-semibold tracking-wide text-white">Penta</span>
-          <InfoPopover
-            placement="bottom"
-            align="left"
-            title="Penta Symmetry Studio"
-            items={[
-              '4 mirror-symmetric polygon layers inside one regular pentagon.',
-              'Select a layer and tap the flashing Upload icon to fill its pieces.',
-              'Switch to Tile for interlocking pentagons, overlap, & 350 DPI exports.',
-            ]}
-          />
+          <button
+            type="button"
+            onClick={() => {
+              setOpenPanel(null);
+              setDocsOpen(true);
+            }}
+            aria-label="Open guide and features"
+            title="Info & Docs"
+            className="flex h-7 w-7 items-center justify-center rounded-full border border-white/15 bg-white/5 text-zinc-300 transition hover:border-white/30 hover:bg-white/15 hover:text-white focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-purple-400"
+          >
+            <Info className="h-3.5 w-3.5" aria-hidden="true" />
+          </button>
         </div>
       </header>
 
@@ -623,6 +628,10 @@ export function StudioShell() {
           openPanel={openPanel}
           uploadFlashKey={uploadFlashKey}
           onSelectSection={handleSelectSection}
+          onRemoveSectionImage={(id) => {
+            handleRemoveImage(id);
+            notify(`${FUNDAMENTAL_DOMAINS[id].label} cleared`);
+          }}
           onUploadClick={() => fileInputRef.current?.click()}
           onToggleAdjust={() => setOpenPanel((p) => (p === 'adjust' ? null : 'adjust'))}
           onToggleGuides={() => setState((prev) => ({ ...prev, showGuides: !prev.showGuides }))}
@@ -632,8 +641,14 @@ export function StudioShell() {
           onOpenSave={() => void handleOpenSave()}
           onOpenGallery={handleOpenGallery}
           onToggleExport={() => setOpenPanel((p) => (p === 'export' ? null : 'export'))}
+          onOpenDocs={() => {
+            setOpenPanel(null);
+            setDocsOpen(true);
+          }}
         />
       </div>
+
+      {docsOpen && <StudioDocsModal onClose={() => setDocsOpen(false)} />}
 
       {saveOpen && (
         <SaveModal
