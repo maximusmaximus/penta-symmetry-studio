@@ -1,7 +1,6 @@
 import { EXPORT_PX, RENDER_ORDER, type SectionId } from '@/lib/geometry/constants';
-import { PENTAGON_Y_CENTER_OFFSET, getSectionMaxRadius } from '@/lib/geometry/domains';
+import { getSectionMaxRadius } from '@/lib/geometry/domains';
 import {
-  HEX_MOTIF_FIT,
   getPentagonFrame,
   renderGuidesPass,
   renderSectionPass,
@@ -78,7 +77,7 @@ async function renderSingleTileSurface(
     transparent?: boolean;
     includeGuides?: boolean;
     onlySection?: SectionId;
-    scaleFactor?: number;
+    centeredUnitCircle?: boolean;
     onProgress?: (progress: number) => void;
     progressCap?: number;
   },
@@ -96,15 +95,13 @@ async function renderSingleTileSurface(
       ctx.fillRect(0, 0, size, size);
     }
 
-    const factor = options.scaleFactor ?? 1;
-    const frame =
-      factor > 1
-        ? {
-            scale: size / 2 / factor,
-            originX: size / 2,
-            originY: size / 2 + (size / 2 / factor) * PENTAGON_Y_CENTER_OFFSET,
-          }
-        : getPentagonFrame(size, size, 0.45);
+    const frame = options.centeredUnitCircle
+      ? {
+          originX: size / 2,
+          originY: size / 2,
+          scale: size / 2,
+        }
+      : getPentagonFrame(size, size, 0.45);
 
     const baseOptions = {
       width: size,
@@ -160,9 +157,10 @@ export async function renderHighResComposite(
       if (state.viewMode === 'tile') {
         const tilePx = Math.min(size, Math.max(768, Math.ceil(size * state.tile.scale * 1.25)));
         const tileCanvas = await renderSingleTileSurface(state, tilePx, {
-          transparent: options.transparent,
+          // Transparent outside the pentagon so negative-gap overlaps layer cleanly.
+          transparent: true,
           includeGuides: options.includeGuides,
-          scaleFactor: HEX_MOTIF_FIT,
+          centeredUnitCircle: true,
           onProgress: options.onProgress,
           progressCap: 0.72,
         });
@@ -239,8 +237,8 @@ export function renderSectionLayerImageData(
           highlightActive: false,
           showGuides: false,
           originX: tilePx / 2,
-          originY: tilePx / 2 + (tilePx / 2 / HEX_MOTIF_FIT) * PENTAGON_Y_CENTER_OFFSET,
-          scale: tilePx / 2 / HEX_MOTIF_FIT,
+          originY: tilePx / 2,
+          scale: tilePx / 2,
         },
         sectionId,
       );

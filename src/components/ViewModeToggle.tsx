@@ -1,6 +1,6 @@
 'use client';
 
-import { Hexagon, Pentagon } from 'lucide-react';
+import { LayoutGrid, Pentagon } from 'lucide-react';
 import type { ViewMode } from '@/lib/engine/types';
 
 interface ViewModeToggleProps {
@@ -41,7 +41,7 @@ export function ViewModeToggle({ viewMode, onChangeMode }: ViewModeToggleProps) 
             : 'text-zinc-300 hover:bg-white/10 hover:text-white'
         }`}
       >
-        <Hexagon className="h-3.5 w-3.5" aria-hidden="true" />
+        <LayoutGrid className="h-3.5 w-3.5" aria-hidden="true" />
         <span>Tile</span>
       </button>
     </div>

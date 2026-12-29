@@ -10,7 +10,7 @@ Default print export is locked to **11 × 11 inches at 350 DPI** (`3850 × 3850 
 
 - **4-layer shattered pentagon composition**: Exact vector extraction of the 84-polygon reference diagram with exact left-right mirror symmetry (`Purple ↔ Gold`, `Red ↔ Teal`, ~25% area each). Selecting any layer highlights all its pieces and flashes the **Upload** button so you know immediately where to upload artwork.
 - **Large Undo / Redo & click-off dismissal**: Prominent left/right Undo & Redo controls across both views (with `Ctrl/Cmd+Z` and `Ctrl/Cmd+Shift+Z`), gesture-level history coalescing, and click-anywhere-outside dismissal for every popover and modal.
-- **Hexagonal Honeycomb Tiling (`✓` / `Single | Tile`)**: Switch anytime to Tiled View where your motif is framed inside regular 6-sided hexagons tiled edge-to-edge in **Pointy Hex**, **Flat Hex**, or **Mirror Hex** repeat, with adjustable scale (`15%–100%`), uniform hex-side **gap** (`0%–35%`), and **rotation** (`-180°–180°`).
+- **Interlocking Pentagon Tiling (`✓` / `Single | Tile`)**: Switch anytime to Tiled View where your exact pentagon tiles in **Interlock** (alternating upright/inverted along flush parallel edges), **Upright**, or **Mirror** repeat — with adjustable scale (`15%–100%`), **Gap / Overlap** (`-50%` overlap to `+50%` spacing), and **rotation** (`-180°–180°`).
 - **Real-time responsive canvas**: Full-bleed `h-dvh` HTML Canvas with `ResizeObserver`, `devicePixelRatio` crispness (capped at 3×), seamless anti-aliasing bleed compensation, drag-to-pan, scroll/pinch-to-zoom, and drag-and-drop image upload directly onto any region.
 - **Client-side print export pipeline**:
   - **PDF** (`pdf-lib`): 792 × 792 pt square page embedding a 3850 × 3850 px JPEG (`q=0.92`) at true 350 DPI.

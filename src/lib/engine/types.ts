@@ -31,24 +31,24 @@ export interface SectionState {
 
 export type ViewMode = 'compose' | 'tile';
 
-export type TileLayout = 'hex' | 'flat' | 'mirror';
+export type TileLayout = 'interlock' | 'aligned' | 'mirror';
 
 export interface TileSettings {
-  /** Hexagon outer diameter (2R) as a fraction of the canvas shorter dimension (0.15 .. 1.0). */
+  /** Pentagon outer diameter (2R) as a fraction of the canvas shorter dimension (0.15 .. 1.0). */
   scale: number;
   layout: TileLayout;
-  /** Offset in fractions of one hexagonal lattice pitch. */
+  /** Offset in fractions of one pentagon lattice pitch. */
   offsetX: number;
   offsetY: number;
-  /** Uniform gap between adjacent hexagon sides as a fraction of cell radius (0 .. 0.35). */
+  /** Spacing between pentagons (-0.50 = 50% overlap .. +0.50 = wide gap). */
   gap: number;
-  /** Rotation of the hex honeycomb around canvas center (-180 .. 180). */
+  /** Rotation of the pentagon tiling around canvas center (-180 .. 180). */
   rotationDeg: number;
 }
 
 export const DEFAULT_TILE_SETTINGS: TileSettings = {
-  scale: 0.38,
-  layout: 'hex',
+  scale: 0.36,
+  layout: 'interlock',
   offsetX: 0,
   offsetY: 0,
   gap: 0,

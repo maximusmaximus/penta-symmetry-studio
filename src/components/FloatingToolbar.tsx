@@ -5,9 +5,9 @@ import {
   Check,
   Download,
   FlipHorizontal2,
-  Hexagon,
   LayoutGrid,
   Pencil,
+  Pentagon,
   SlidersHorizontal,
   Upload,
 } from 'lucide-react';
@@ -16,18 +16,11 @@ import { SECTION_IDS, type SectionId } from '@/lib/geometry/constants';
 import { FUNDAMENTAL_DOMAINS } from '@/lib/geometry/domains';
 import { InfoPopover } from './InfoPopover';
 
-function PointyHexIcon({ className }: { className?: string }) {
+function InterlockPentagonIcon({ className }: { className?: string }) {
   return (
-    <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinejoin="round" className={className} aria-hidden="true">
-      <polygon points="12,2.5 20.2,7.25 20.2,16.75 12,21.5 3.8,16.75 3.8,7.25" />
-    </svg>
-  );
-}
-
-function FlatHexIcon({ className }: { className?: string }) {
-  return (
-    <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinejoin="round" className={className} aria-hidden="true">
-      <polygon points="21.5,12 16.75,20.2 7.25,20.2 2.5,12 7.25,3.8 16.75,3.8" />
+    <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.9" strokeLinejoin="round" className={className} aria-hidden="true">
+      <polygon points="8.5,4 14.5,8.4 12.2,15.4 4.8,15.4 2.5,8.4" />
+      <polygon points="15.5,20 9.5,15.6 11.8,8.6 19.2,8.6 21.5,15.6" />
     </svg>
   );
 }
@@ -57,9 +50,9 @@ const TILE_LAYOUTS: readonly {
   label: string;
   renderIcon: (className: string) => React.ReactNode;
 }[] = [
-  { id: 'hex', label: 'Hex', renderIcon: (cls) => <PointyHexIcon className={cls} /> },
-  { id: 'flat', label: 'Flat Hex', renderIcon: (cls) => <FlatHexIcon className={cls} /> },
-  { id: 'mirror', label: 'Mirror Hex', renderIcon: (cls) => <FlipHorizontal2 className={cls} aria-hidden="true" /> },
+  { id: 'interlock', label: 'Interlock', renderIcon: (cls) => <InterlockPentagonIcon className={cls} /> },
+  { id: 'aligned', label: 'Upright', renderIcon: (cls) => <Pentagon className={cls} aria-hidden="true" /> },
+  { id: 'mirror', label: 'Mirror', renderIcon: (cls) => <FlipHorizontal2 className={cls} aria-hidden="true" /> },
 ];
 
 export function FloatingToolbar({
@@ -173,7 +166,7 @@ export function FloatingToolbar({
                 : 'text-zinc-400 hover:bg-white/10 hover:text-white'
             }`}
           >
-            <Hexagon className="h-4 w-4" aria-hidden="true" />
+            <Pentagon className="h-4 w-4" aria-hidden="true" />
           </button>
 
           <span className="mx-0.5 h-5 w-px shrink-0 bg-white/15" aria-hidden="true" />
@@ -229,7 +222,7 @@ export function FloatingToolbar({
               items={[
                 'Tap any colored shape (or keys 1–4) to pick a layer.',
                 'The Upload icon flashes — tap it (or drag/drop) to fill that layer.',
-                'Use Single / Tile (or ✓) to tile across hexagons and export.',
+                'Use Single / Tile (or ✓) to tile pentagons and export.',
               ]}
             />
           </div>
@@ -249,7 +242,7 @@ export function FloatingToolbar({
 
           <span className="mx-0.5 h-5 w-px shrink-0 bg-white/15" aria-hidden="true" />
 
-          <div className="flex items-center gap-1" role="radiogroup" aria-label="Hex tile layout">
+          <div className="flex items-center gap-1" role="radiogroup" aria-label="Pentagon tile layout">
             {TILE_LAYOUTS.map(({ id, label, renderIcon }) => {
               const selected = tileLayout === id;
               return (
@@ -285,7 +278,7 @@ export function FloatingToolbar({
                 : 'text-zinc-400 hover:bg-white/10 hover:text-white'
             }`}
           >
-            <Hexagon className="h-4 w-4" aria-hidden="true" />
+            <Pentagon className="h-4 w-4" aria-hidden="true" />
           </button>
 
           <span className="mx-0.5 h-5 w-px shrink-0 bg-white/15" aria-hidden="true" />
@@ -327,11 +320,11 @@ export function FloatingToolbar({
 
           <div className="ml-0.5 shrink-0">
             <InfoPopover
-              title="Hex Tile & Save"
+              title="Pentagon Tile & Save"
               items={[
-                'Your shape is tiled edge-to-edge along 6 hexagon sides.',
-                'Switch between Pointy Hex, Flat Hex, or Mirror Hex.',
-                'Save or export outputs the hex-tiled 11×11" print file.',
+                'Your pentagon tiles as interlocking, upright, or mirrored pentagons.',
+                'Slide Gap below 0% to overlap shapes into layered patterns.',
+                'Save or export outputs the tiled 11×11" print file.',
               ]}
             />
           </div>

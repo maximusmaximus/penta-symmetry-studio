@@ -9,10 +9,10 @@ import {
   stepUndo,
 } from '../history';
 import {
-  SQRT3,
+  PENTAGON_APOTHEM,
+  clampTileGap,
   computeTilePlacements,
-  getHexLatticeMetrics,
-  getHexVertices,
+  getPentagonLatticeMetrics,
 } from '../renderer';
 import { createInitialStudioState, type SectionAsset } from '../types';
 
@@ -34,7 +34,7 @@ describe('undo/redo history stack', () => {
     const s1 = { ...s0, backgroundColor: '#18181b' };
     stack = pushHistorySnapshot(stack, captureSnapshot(s0)).stack;
 
-    const s2 = { ...s1, backgroundColor: '#f5f0e8', tile: { ...s1.tile, gap: 0.12, rotationDeg: 30 } };
+    const s2 = { ...s1, backgroundColor: '#f5f0e8', tile: { ...s1.tile, gap: -0.25, rotationDeg: 30 } };
     stack = pushHistorySnapshot(stack, captureSnapshot(s1)).stack;
 
     const u1 = stepUndo(stack, captureSnapshot(s2));
@@ -46,7 +46,7 @@ describe('undo/redo history stack', () => {
 
     const r1 = stepRedo(u1.stack, captureSnapshot(restored1));
     expect(r1.target?.backgroundColor).toBe('#f5f0e8');
-    expect(r1.target?.tile.gap).toBe(0.12);
+    expect(r1.target?.tile.gap).toBe(-0.25);
     expect(r1.target?.tile.rotationDeg).toBe(30);
 
     const u2 = stepUndo(stack, captureSnapshot(s2));
@@ -80,74 +80,64 @@ describe('undo/redo history stack', () => {
   });
 });
 
-describe('hexagonal honeycomb tile placement engine', () => {
-  it('generates regular 6-vertex hexagons for both pointy and flat orientations', () => {
-    for (const orientation of ['pointy', 'flat'] as const) {
-      const verts = getHexVertices(10, -5, 100, orientation);
-      expect(verts.length).toBe(6);
-      for (const v of verts) {
-        expect(Math.hypot(v.x - 10, v.y + 5)).toBeCloseTo(100, 6);
-      }
-      for (let i = 0; i < 6; i++) {
-        const a = verts[i];
-        const b = verts[(i + 1) % 6];
-        expect(Math.hypot(b.x - a.x, b.y - a.y)).toBeCloseTo(100, 6);
-      }
-    }
+describe('pentagon interlocking lattice engine', () => {
+  it('places adjacent upright and inverted pentagons flush along parallel slanted edges at gap=0', () => {
+    const metrics = getPentagonLatticeMetrics(1000, {
+      scale: 0.4,
+      layout: 'interlock',
+      offsetX: 0,
+      offsetY: 0,
+      gap: 0,
+      rotationDeg: 0,
+    });
+    // Exact center-to-center distance between touching parallel edges is 2 * apothem = φ * R.
+    expect(Math.hypot(metrics.dx, metrics.invShiftY)).toBeCloseTo(2 * PENTAGON_APOTHEM * metrics.radius, 5);
   });
 
-  it('spaces all 6 hexagonal neighbors equidistantly along every side and scales evenly with gap', () => {
-    for (const gap of [0, 0.2]) {
-      const settings = {
-        scale: 0.3,
-        layout: 'hex' as const,
-        offsetX: 0,
-        offsetY: 0,
-        gap,
-        rotationDeg: 0,
-      };
-      const { cellRadius } = getHexLatticeMetrics(1000, settings);
-      const expectedDist = SQRT3 * cellRadius;
+  it('supports negative gap overlap safely down to -50% and clamps extremes', () => {
+    expect(clampTileGap(-0.9)).toBe(-0.5);
+    expect(clampTileGap(1.2)).toBe(0.5);
 
-      const placements = computeTilePlacements(1000, 1000, settings);
-      const center = placements.reduce((best, p) => {
-        const bd = Math.hypot(best.cx - 500, best.cy - 500);
-        const pd = Math.hypot(p.cx - 500, p.cy - 500);
-        return pd < bd ? p : best;
-      });
-
-      const neighbors = placements
-        .filter((p) => p !== center)
-        .map((p) => Math.hypot(p.cx - center.cx, p.cy - center.cy))
-        .sort((a, b) => a - b)
-        .slice(0, 6);
-
-      expect(neighbors.length).toBe(6);
-      for (const d of neighbors) {
-        expect(d).toBeCloseTo(expectedDist, 5);
-      }
-    }
+    const zero = getPentagonLatticeMetrics(1000, {
+      scale: 0.4,
+      layout: 'interlock',
+      offsetX: 0,
+      offsetY: 0,
+      gap: 0,
+      rotationDeg: 0,
+    });
+    const overlapped = getPentagonLatticeMetrics(1000, {
+      scale: 0.4,
+      layout: 'interlock',
+      offsetX: 0,
+      offsetY: 0,
+      gap: -0.35,
+      rotationDeg: 0,
+    });
+    expect(overlapped.dx).toBeCloseTo(zero.dx * 0.65, 5);
+    expect(overlapped.dy).toBeCloseTo(zero.dy * 0.65, 5);
+    // Neighbor centers sit closer than 2 * apothem, confirming real pentagon overlap.
+    expect(Math.hypot(overlapped.dx, overlapped.invShiftY)).toBeLessThan(2 * PENTAGON_APOTHEM * overlapped.radius);
   });
 
-  it('covers entire canvas including corners for hex, flat, and mirror layouts', () => {
+  it('covers entire canvas cleanly for interlock, aligned, and mirror layouts', () => {
     const viewports = [
       { w: 1280, h: 720 },
       { w: 390, h: 844 },
       { w: 1000, h: 1000 },
     ];
     for (const { w, h } of viewports) {
-      for (const layout of ['hex', 'flat', 'mirror'] as const) {
+      for (const layout of ['interlock', 'aligned', 'mirror'] as const) {
         const placements = computeTilePlacements(w, h, {
-          scale: 0.38,
+          scale: 0.36,
           layout,
           offsetX: 0.15,
           offsetY: -0.22,
-          gap: 0,
+          gap: -0.15,
           rotationDeg: 0,
         });
         expect(placements.length).toBeGreaterThan(0);
 
-        const apothem = (placements[0].radius * SQRT3) / 2;
         const corners = [
           { x: 0, y: 0 },
           { x: w, y: 0 },
@@ -155,40 +145,45 @@ describe('hexagonal honeycomb tile placement engine', () => {
           { x: w, y: h },
         ];
         for (const c of corners) {
-          // Every corner lies comfortably within the nearest hexagon center.
           const minDist = Math.min(...placements.map((p) => Math.hypot(c.x - p.cx, c.y - p.cy)));
-          expect(minDist).toBeLessThanOrEqual(placements[0].radius + 1);
-          expect(apothem).toBeGreaterThan(0);
+          expect(minDist).toBeLessThanOrEqual(placements[0].radius * 1.15);
         }
       }
     }
   });
 
-  it('expands coverage square when rotated and alternates flips in mirror mode', () => {
-    const w = 1200;
-    const h = 800;
-    const diag = Math.hypot(w, h);
-    const rotated = computeTilePlacements(w, h, {
-      scale: 0.3,
-      layout: 'hex',
+  it('alternates inverted pentagons in interlock and mirror flipX in mirror mode', () => {
+    const interlock = computeTilePlacements(1000, 1000, {
+      scale: 0.36,
+      layout: 'interlock',
       offsetX: 0,
       offsetY: 0,
       gap: 0,
-      rotationDeg: 35,
+      rotationDeg: 0,
     });
-    expect(rotated.some((p) => p.cx + p.radius >= diag - 1 && p.cy + p.radius >= diag - 1)).toBe(true);
+    expect(interlock.some((p) => p.inverted)).toBe(true);
+    expect(interlock.some((p) => !p.inverted)).toBe(true);
+
+    const aligned = computeTilePlacements(1000, 1000, {
+      scale: 0.36,
+      layout: 'aligned',
+      offsetX: 0,
+      offsetY: 0,
+      gap: 0,
+      rotationDeg: 0,
+    });
+    expect(aligned.every((p) => !p.inverted)).toBe(true);
 
     const mirror = computeTilePlacements(1000, 1000, {
-      scale: 0.35,
+      scale: 0.36,
       layout: 'mirror',
       offsetX: 0,
       offsetY: 0,
       gap: 0,
       rotationDeg: 0,
     });
-    expect(mirror.some((p) => p.flipX && !p.flipY)).toBe(true);
-    expect(mirror.some((p) => !p.flipX && p.flipY)).toBe(true);
-    expect(mirror.some((p) => p.flipX && p.flipY)).toBe(true);
-    expect(mirror.some((p) => !p.flipX && !p.flipY)).toBe(true);
+    expect(mirror.some((p) => p.flipX)).toBe(true);
+    expect(mirror.some((p) => !p.flipX)).toBe(true);
+    expect(mirror.some((p) => p.inverted)).toBe(true);
   });
 });

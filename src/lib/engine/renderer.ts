@@ -5,7 +5,6 @@ import {
   PENTAGON_Y_CENTER_OFFSET,
   getSectionPath2D,
 } from '@/lib/geometry/domains';
-import type { Point2D } from '@/lib/geometry/domains';
 import type { ImageTransform, SectionAsset, StudioState, TileLayout, TileSettings } from './types';
 
 export interface RenderOptions {
@@ -24,13 +23,20 @@ export interface RenderOptions {
   scale?: number;
 }
 
-/**
- * Radial padding factor ensuring the entire upright regular pentagon (r = 1.0,
- * side corners r*cos(12°)=0.978) sits cleanly inside all 6 flat hexagon sides (apothem=0.866*R).
- */
-export const HEX_MOTIF_FIT = 1.18;
+// Exact regular upright pentagon metrics (circumradius R = 1.0):
+export const PENTAGON_APOTHEM = Math.cos((36 * Math.PI) / 180); // 0.809017
+export const PENTAGON_WIDTH_NORM = 2 * Math.sin((72 * Math.PI) / 180); // 1.902113
+export const PENTAGON_HEIGHT_NORM = 1 + PENTAGON_APOTHEM; // 1.809017
+// Parallel slanted side-edge flush offset to an adjacent 180°-inverted pentagon:
+export const PENTAGON_EDGE_DX = 2 * PENTAGON_APOTHEM * Math.sin((72 * Math.PI) / 180); // 1.538842
+export const PENTAGON_EDGE_DY = 2 * PENTAGON_APOTHEM * Math.cos((72 * Math.PI) / 180); // 0.500000
 
-export const SQRT3 = Math.sqrt(3);
+export const TILE_GAP_MIN = -0.5;
+export const TILE_GAP_MAX = 0.5;
+
+export function clampTileGap(gap: number): number {
+  return Math.max(TILE_GAP_MIN, Math.min(TILE_GAP_MAX, gap));
+}
 
 export interface PentagonFrame {
   originX: number;
@@ -52,45 +58,16 @@ export function getPentagonFrame(width: number, height: number, fillRatio = 0.44
 }
 
 export interface TilePlacement {
+  /** Center X coordinate in lattice space. */
   cx: number;
+  /** Center Y coordinate in lattice space. */
   cy: number;
+  /** Circumradius R of the pentagon motif in pixels. */
   radius: number;
-  orientation: 'pointy' | 'flat';
+  /** True when pentagon is rotated 180° (pointing down) to interlock along parallel slanted edges. */
+  inverted: boolean;
+  /** True when pentagon is horizontally mirrored (Purple<->Gold, Red<->Teal). */
   flipX: boolean;
-  flipY: boolean;
-}
-
-export function getHexOrientation(layout: TileLayout): 'pointy' | 'flat' {
-  return layout === 'flat' ? 'flat' : 'pointy';
-}
-
-export function getHexVertices(
-  cx: number,
-  cy: number,
-  radius: number,
-  orientation: 'pointy' | 'flat',
-): Point2D[] {
-  const startDeg = orientation === 'pointy' ? -90 : 0;
-  const pts: Point2D[] = [];
-  for (let i = 0; i < 6; i++) {
-    const rad = ((startDeg + i * 60) * Math.PI) / 180;
-    pts.push({
-      x: cx + Math.cos(rad) * radius,
-      y: cy + Math.sin(rad) * radius,
-    });
-  }
-  return pts;
-}
-
-function createHexPath2D(radius: number, orientation: 'pointy' | 'flat'): Path2D {
-  const pts = getHexVertices(0, 0, radius, orientation);
-  const path = new Path2D();
-  path.moveTo(pts[0].x, pts[0].y);
-  for (let i = 1; i < pts.length; i++) {
-    path.lineTo(pts[i].x, pts[i].y);
-  }
-  path.closePath();
-  return path;
 }
 
 function getOuterPentagonPath2D(): Path2D {
@@ -171,7 +148,6 @@ export function renderSectionPass(
   ctx.scale(scale, scale);
 
   if (section.asset) {
-    // Sub-pixel backing fill matching the layer color closes anti-aliasing hairlines along shared edges.
     ctx.fillStyle = domain.color;
     ctx.globalAlpha = 0.08;
     ctx.fill(clipPath, 'evenodd');
@@ -181,9 +157,8 @@ export function renderSectionPass(
     drawCoverImage(ctx, section.asset, section.transform, sectionId);
   } else if (showEmptyTints) {
     ctx.fillStyle = domain.color;
-    ctx.globalAlpha = isActive ? 1 : 0.86;
+    ctx.globalAlpha = isActive ? 1 : 0.88;
     ctx.fill(clipPath, 'evenodd');
-    // Subtle matching hairline stroke closes 0.5px AA seams between adjacent empty shards.
     ctx.strokeStyle = domain.color;
     ctx.lineWidth = 0.8 / Math.max(1, scale);
     ctx.lineJoin = 'round';
@@ -214,20 +189,17 @@ export function renderGuidesPass(
   ctx.lineCap = 'round';
   ctx.lineJoin = 'round';
 
-  // Crisp subtle white/slate cutlines echoing the original diagram.
   ctx.strokeStyle = isLightBg ? 'rgba(15, 23, 42, 0.25)' : 'rgba(255, 255, 255, 0.52)';
   ctx.lineWidth = pxLine * 0.9;
   for (const id of SECTION_IDS) {
     ctx.stroke(getSectionPath2D(id));
   }
 
-  // Outer pentagon crisp perimeter stroke.
   const outer = OUTER_PENTAGON_PATH ?? getOuterPentagonPath2D();
   ctx.strokeStyle = isLightBg ? 'rgba(15, 23, 42, 0.35)' : 'rgba(255, 255, 255, 0.65)';
   ctx.lineWidth = pxLine * 1.15;
   ctx.stroke(outer);
 
-  // Subtle luminous outline around every piece of the selected layer so it reads instantly.
   if (highlightActive) {
     const activeDomain = FUNDAMENTAL_DOMAINS[state.activeSection];
     ctx.strokeStyle = activeDomain.accentLight;
@@ -267,31 +239,43 @@ export function renderSymmetryPattern(
 }
 
 /**
- * Returns the exact pixel pitch (horizontal & vertical step) for a hexagonal honeycomb lattice.
+ * Computes exact lattice pitch for the 3 pentagon tiling layouts.
+ * Negative `gap` (down to -0.5) pulls pentagons closer so they overlap cleanly.
  */
-export function getHexLatticeMetrics(
+export function getPentagonLatticeMetrics(
   minDim: number,
   tileSettings: TileSettings,
 ): {
   radius: number;
-  cellRadius: number;
-  orientation: 'pointy' | 'flat';
+  factor: number;
   dx: number;
   dy: number;
+  invShiftY: number;
+  isInterlocked: boolean;
+  isMirror: boolean;
 } {
   const clampedScale = Math.max(0.15, Math.min(1.0, tileSettings.scale));
-  const clampedGap = Math.max(0, Math.min(0.35, tileSettings.gap));
+  const clampedGap = clampTileGap(tileSettings.gap);
+  const factor = 1 + clampedGap; // [0.5 .. 1.5]
   const radius = Math.max(12, (minDim * clampedScale) / 2);
-  const cellRadius = radius * (1 + clampedGap);
-  const orientation = getHexOrientation(tileSettings.layout);
-  const dx = orientation === 'pointy' ? SQRT3 * cellRadius : 1.5 * cellRadius;
-  const dy = orientation === 'pointy' ? 1.5 * cellRadius : SQRT3 * cellRadius;
-  return { radius, cellRadius, orientation, dx, dy };
+  const isInterlocked = tileSettings.layout === 'interlock' || tileSettings.layout === 'mirror';
+  const isMirror = tileSettings.layout === 'mirror';
+
+  const dx = (isInterlocked ? PENTAGON_EDGE_DX : PENTAGON_WIDTH_NORM) * radius * factor;
+  const dy = PENTAGON_HEIGHT_NORM * radius * factor;
+  const invShiftY = isInterlocked ? PENTAGON_EDGE_DY * radius * factor : 0;
+
+  return { radius, factor, dx, dy, invShiftY, isInterlocked, isMirror };
+}
+
+export function isInterlockedLayout(layout: TileLayout): boolean {
+  return layout === 'interlock' || layout === 'mirror';
 }
 
 /**
- * Computes edge-to-edge hexagonal honeycomb placements that completely cover [0, width] x [0, height]
- * (or the full rotated diagonal square when rotationDeg != 0), sharing all 6 hex sides evenly.
+ * Computes pentagon tiling placements covering [0, width] x [0, height] (or the full rotated
+ * diagonal square when rotationDeg != 0). Transparent outside each pentagon so negative gaps
+ * produce layered overlapping pentagram patterns.
  */
 export function computeTilePlacements(
   width: number,
@@ -299,10 +283,12 @@ export function computeTilePlacements(
   tileSettings: TileSettings,
 ): TilePlacement[] {
   const minDim = Math.max(1, Math.min(width, height));
-  const { radius, cellRadius, orientation, dx, dy } = getHexLatticeMetrics(minDim, tileSettings);
-  const isMirror = tileSettings.layout === 'mirror';
+  const { radius, dx, dy, invShiftY, isInterlocked, isMirror } = getPentagonLatticeMetrics(
+    minDim,
+    tileSettings,
+  );
 
-  const periodX = isMirror ? dx * 2 : dx;
+  const periodX = isInterlocked ? dx * 2 : dx;
   const periodY = dy * 2;
 
   const rawShiftX = tileSettings.offsetX * dx;
@@ -316,57 +302,34 @@ export function computeTilePlacements(
 
   const originX = coverW / 2 + shiftX;
   const originY = coverH / 2 + shiftY;
-  const pad = cellRadius * 2;
+  const pad = radius * 1.4;
+
+  const minRow = Math.floor((-pad - originY) / dy) - 1;
+  const maxRow = Math.ceil((coverH + pad - originY) / dy) + 1;
+  const minCol = Math.floor((-pad - originX) / dx) - 2;
+  const maxCol = Math.ceil((coverW + pad - originX) / dx) + 2;
 
   const placements: TilePlacement[] = [];
-
-  if (orientation === 'pointy') {
-    const minRow = Math.floor((-pad - originY) / dy) - 1;
-    const maxRow = Math.ceil((coverH + pad - originY) / dy) + 1;
-    const minCol = Math.floor((-pad - originX) / dx) - 2;
-    const maxCol = Math.ceil((coverW + pad - originX) / dx) + 2;
-
-    for (let row = minRow; row <= maxRow; row++) {
-      const cy = originY + row * dy;
-      if (cy + radius < -1 || cy - radius > coverH + 1) continue;
-      const rowOffset = Math.abs(row) % 2 === 1 ? dx / 2 : 0;
-
-      for (let col = minCol; col <= maxCol; col++) {
-        const cx = originX + col * dx + rowOffset;
-        if (cx + radius < -1 || cx - radius > coverW + 1) continue;
-        placements.push({
-          cx,
-          cy,
-          radius,
-          orientation,
-          flipX: isMirror && Math.abs(col) % 2 === 1,
-          flipY: isMirror && Math.abs(row) % 2 === 1,
-        });
-      }
-    }
-  } else {
-    const minCol = Math.floor((-pad - originX) / dx) - 1;
-    const maxCol = Math.ceil((coverW + pad - originX) / dx) + 1;
-    const minRow = Math.floor((-pad - originY) / dy) - 2;
-    const maxRow = Math.ceil((coverH + pad - originY) / dy) + 2;
+  for (let row = minRow; row <= maxRow; row++) {
+    const rowBaseY = originY + row * dy;
+    const alignedOffsetX = !isInterlocked && Math.abs(row) % 2 === 1 ? dx / 2 : 0;
 
     for (let col = minCol; col <= maxCol; col++) {
-      const cx = originX + col * dx;
-      if (cx + radius < -1 || cx - radius > coverW + 1) continue;
-      const colOffset = Math.abs(col) % 2 === 1 ? dy / 2 : 0;
+      const isOddCol = Math.abs(col) % 2 === 1;
+      const inverted = isInterlocked && isOddCol;
+      const cx = originX + col * dx + alignedOffsetX;
+      const cy = rowBaseY + (inverted ? invShiftY : 0);
 
-      for (let row = minRow; row <= maxRow; row++) {
-        const cy = originY + row * dy + colOffset;
-        if (cy + radius < -1 || cy - radius > coverH + 1) continue;
-        placements.push({
-          cx,
-          cy,
-          radius,
-          orientation,
-          flipX: false,
-          flipY: false,
-        });
-      }
+      if (cx + radius < -1 || cx - radius > coverW + 1) continue;
+      if (cy + radius < -1 || cy - radius > coverH + 1) continue;
+
+      placements.push({
+        cx,
+        cy,
+        radius,
+        inverted,
+        flipX: isMirror && Math.abs(row) % 2 === 1,
+      });
     }
   }
 
@@ -374,8 +337,8 @@ export function computeTilePlacements(
 }
 
 /**
- * Stamps a pre-rendered square motif canvas clipped to exact 6-sided hexagons across
- * [0, width] x [0, height], matching preview and high-res export 1:1.
+ * Stamps a transparent-backed square pentagon motif canvas (where normalized radius 1.0
+ * maps to half the tile surface side) across the computed pentagon lattice.
  */
 export function stampTiledSurface(
   ctx: CanvasRenderingContext2D | OffscreenCanvasRenderingContext2D,
@@ -394,12 +357,7 @@ export function stampTiledSurface(
   const placements = computeTilePlacements(width, height, tileSettings);
   if (placements.length === 0) return;
 
-  const clampedGap = Math.max(0, Math.min(0.35, tileSettings.gap));
   const radius = placements[0].radius;
-  const orientation = placements[0].orientation;
-  const clipRadius = clampedGap > 0.001 ? radius : radius + 0.65;
-  const clipHexPath = createHexPath2D(clipRadius, orientation);
-
   const isRotated = Math.abs(tileSettings.rotationDeg) > 0.001;
   const coverW = isRotated ? Math.hypot(width, height) : width;
   const coverH = isRotated ? Math.hypot(width, height) : height;
@@ -414,11 +372,13 @@ export function stampTiledSurface(
   for (const p of placements) {
     ctx.save();
     ctx.translate(p.cx, p.cy);
-    ctx.clip(clipHexPath);
-    if (p.flipX || p.flipY) {
-      ctx.scale(p.flipX ? -1 : 1, p.flipY ? -1 : 1);
+    if (p.inverted) {
+      ctx.rotate(Math.PI);
     }
-    ctx.drawImage(tileSurface, -clipRadius, -clipRadius, clipRadius * 2, clipRadius * 2);
+    if (p.flipX) {
+      ctx.scale(-1, 1);
+    }
+    ctx.drawImage(tileSurface, -radius, -radius, radius * 2, radius * 2);
     ctx.restore();
   }
 
@@ -426,13 +386,18 @@ export function stampTiledSurface(
     const isLightBg =
       options.backgroundColor?.toLowerCase() === '#ffffff' ||
       options.backgroundColor?.toLowerCase() === '#f5f0e8';
-    const guideHex = createHexPath2D(radius, orientation);
-    ctx.strokeStyle = isLightBg ? 'rgba(15,23,42,0.22)' : 'rgba(255,255,255,0.24)';
-    ctx.lineWidth = 1;
+    const outer = OUTER_PENTAGON_PATH ?? getOuterPentagonPath2D();
+    ctx.strokeStyle = isLightBg ? 'rgba(15,23,42,0.32)' : 'rgba(255,255,255,0.38)';
+    ctx.lineWidth = 1 / Math.max(1, radius);
+    ctx.lineJoin = 'round';
     for (const p of placements) {
       ctx.save();
       ctx.translate(p.cx, p.cy);
-      ctx.stroke(guideHex);
+      if (p.inverted) {
+        ctx.rotate(Math.PI);
+      }
+      ctx.scale(radius, radius);
+      ctx.stroke(outer);
       ctx.restore();
     }
   }

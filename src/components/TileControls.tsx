@@ -11,9 +11,12 @@ interface TileControlsProps {
 }
 
 export function TileControls({ tile, onStartGesture, onChangeTile }: TileControlsProps) {
-  const repeatsApprox = (1 / Math.max(0.15, tile.scale * (1 + tile.gap)))
+  const effectiveFactor = Math.max(0.5, 1 + tile.gap);
+  const repeatsApprox = (1 / Math.max(0.12, tile.scale * effectiveFactor))
     .toFixed(1)
     .replace(/\.0$/, '');
+  const gapPct = Math.round(tile.gap * 100);
+  const gapDisplay = gapPct > 0 ? `+${gapPct}%` : `${gapPct}%`;
 
   return (
     <div
@@ -58,34 +61,42 @@ export function TileControls({ tile, onStartGesture, onChangeTile }: TileControl
         </button>
 
         <InfoPopover
-          title="Tiled View"
+          title="Pentagon Tiling"
           items={[
-            'Drag to shift the honeycomb; scroll or pinch to scale.',
-            'Adjust Gap for even spacing along all 6 hex sides, or Rotate.',
-            'Save or export produces the exact hex-tiled 11×11" file.',
+            'Drag to shift the pattern; scroll or pinch to scale.',
+            'Slide Gap below 0% to overlap pentagons (down to -50%), or above 0% for space.',
+            'Rotate angles the entire pattern; saves/exports match exactly.',
           ]}
         />
       </div>
 
-      {/* Row 2: Gap & Rotation */}
+      {/* Row 2: Gap (negative = overlap) & Rotation */}
       <div className="mt-2 grid grid-cols-2 gap-3 border-t border-white/10 pt-2">
         <label className="flex flex-col gap-1">
           <div className="flex items-center justify-between text-[10px] text-zinc-400">
             <span>Gap</span>
-            <span className="tabular-nums text-zinc-200">{Math.round(tile.gap * 100)}%</span>
+            <span className={`tabular-nums ${gapPct < 0 ? 'text-teal-300' : 'text-zinc-200'}`}>
+              {gapDisplay}
+            </span>
           </div>
-          <input
-            type="range"
-            min={0}
-            max={0.35}
-            step={0.01}
-            aria-label="Tile gap"
-            value={tile.gap}
-            onPointerDown={onStartGesture}
-            onKeyDown={onStartGesture}
-            onChange={(e) => onChangeTile({ gap: Number(e.target.value) })}
-            className="h-1.5 w-full cursor-pointer appearance-none rounded-full bg-white/15 accent-teal-400"
-          />
+          <div className="relative flex items-center">
+            <span
+              aria-hidden="true"
+              className="pointer-events-none absolute left-1/2 top-1/2 h-2.5 w-px -translate-x-1/2 -translate-y-1/2 bg-white/40"
+            />
+            <input
+              type="range"
+              min={-0.5}
+              max={0.5}
+              step={0.01}
+              aria-label="Tile gap or overlap"
+              value={tile.gap}
+              onPointerDown={onStartGesture}
+              onKeyDown={onStartGesture}
+              onChange={(e) => onChangeTile({ gap: Number(e.target.value) })}
+              className="relative h-1.5 w-full cursor-pointer appearance-none rounded-full bg-white/15 accent-teal-400"
+            />
+          </div>
         </label>
 
         <label className="flex flex-col gap-1">

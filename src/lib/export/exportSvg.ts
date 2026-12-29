@@ -1,10 +1,5 @@
 import { blobToDataUrl, compressBlobForCloud } from '@/lib/engine/imageLoader';
-import {
-  HEX_MOTIF_FIT,
-  getHexLatticeMetrics,
-  getHexVertices,
-  getPentagonFrame,
-} from '@/lib/engine/renderer';
+import { getPentagonFrame, getPentagonLatticeMetrics } from '@/lib/engine/renderer';
 import type { ImageTransform, StudioState, TileSettings } from '@/lib/engine/types';
 import {
   EXPORT_PDF_PT,
@@ -15,7 +10,6 @@ import {
 import {
   FUNDAMENTAL_DOMAINS,
   PENTAGON_OUTER_VERTICES,
-  PENTAGON_Y_CENTER_OFFSET,
   getSectionSvgPathD,
 } from '@/lib/geometry/domains';
 import { triggerBlobDownload } from './download';
@@ -46,7 +40,8 @@ function escapeXml(value: string): string {
 /**
  * Generates an Adobe Illustrator-compatible SVG (11×11 in / 792×792 pt)
  * with exact evenodd compound <clipPath> definitions for all 4 pentagon layers.
- * When `tile` is provided, wraps the motif in a hexagonal honeycomb vector <pattern>.
+ * When `tile` is provided, emits a transparent-backed interlocking pentagon vector
+ * <pattern> supporting negative gap overlap and rotation.
  */
 export function buildSymmetrySvg(options: BuildSvgOptions): string {
   const size = EXPORT_PDF_PT; // 792 pt = 11 in
@@ -130,83 +125,64 @@ export function buildSymmetrySvg(options: BuildSvgOptions): string {
   const imageDefsBlock = imageDefs.length > 0 ? `\n${imageDefs.join('\n')}` : '';
 
   if (options.tile) {
-    const { radius, orientation, dx, dy } = getHexLatticeMetrics(size, options.tile);
-    const isMirror = options.tile.layout === 'mirror';
-    const motifScale = radius / (scale * HEX_MOTIF_FIT);
-    const hexClipPoints = getHexVertices(0, 0, radius, orientation)
-      .map((p) => `${p.x.toFixed(3)},${p.y.toFixed(3)}`)
-      .join(' ');
-
-    const patW = isMirror ? dx * 2 : orientation === 'pointy' ? dx : dx * 2;
-    const patH = orientation === 'pointy' ? dy * 2 : dy;
+    const { radius, dx, dy, invShiftY, isInterlocked, isMirror } = getPentagonLatticeMetrics(
+      size,
+      options.tile,
+    );
+    const motifScale = radius / scale;
+    const patW = isInterlocked ? dx * 2 : dx;
+    const patH = dy * 2;
     const xOffset = center + options.tile.offsetX * dx;
     const yOffset = center + options.tile.offsetY * dy;
-    const yShift = (radius / HEX_MOTIF_FIT) * PENTAGON_Y_CENTER_OFFSET;
 
     const patternTransformAttr =
       Math.abs(options.tile.rotationDeg) > 0.001
         ? ` patternTransform="rotate(${options.tile.rotationDeg.toFixed(2)} ${center} ${center})"`
         : '';
 
-    const cells: { cx: number; cy: number; flipX?: boolean; flipY?: boolean }[] =
-      orientation === 'pointy'
-        ? isMirror
-          ? [
-              { cx: 0, cy: 0, flipX: false, flipY: false },
-              { cx: dx, cy: 0, flipX: true, flipY: false },
-              { cx: dx * 2, cy: 0, flipX: false, flipY: false },
-              { cx: -dx / 2, cy: dy, flipX: true, flipY: true },
-              { cx: dx / 2, cy: dy, flipX: false, flipY: true },
-              { cx: dx * 1.5, cy: dy, flipX: true, flipY: true },
-              { cx: dx * 2.5, cy: dy, flipX: false, flipY: true },
-              { cx: 0, cy: dy * 2, flipX: false, flipY: false },
-              { cx: dx, cy: dy * 2, flipX: true, flipY: false },
-              { cx: dx * 2, cy: dy * 2, flipX: false, flipY: false },
-            ]
-          : [
-              { cx: 0, cy: 0 },
-              { cx: dx, cy: 0 },
-              { cx: dx / 2, cy: dy },
-              { cx: 0, cy: dy * 2 },
-              { cx: dx, cy: dy * 2 },
-            ]
-        : [
-            { cx: 0, cy: 0 },
-            { cx: dx * 2, cy: 0 },
-            { cx: dx, cy: dy / 2 },
-            { cx: 0, cy: dy },
-            { cx: dx * 2, cy: dy },
-          ];
+    // Include every lattice cell whose pentagon circle touches [0, patW] x [0, patH]
+    // so negative-gap overlaps wrap seamlessly across periodic tile edges.
+    const minRow = Math.floor((-radius * 1.4) / dy);
+    const maxRow = Math.ceil((patH + radius * 1.4) / dy);
+    const minCol = Math.floor((-radius * 1.4) / dx);
+    const maxCol = Math.ceil((patW + radius * 1.4) / dx);
 
-    const patternBody = cells
-      .map((cell) => {
-        const sx = cell.flipX ? -1 : 1;
-        const sy = cell.flipY ? -1 : 1;
-        const flipAttr = cell.flipX || cell.flipY ? ` scale(${sx} ${sy})` : '';
-        return `      <g transform="translate(${cell.cx.toFixed(3)} ${cell.cy.toFixed(3)})" clip-path="url(#penta-hex-clip)">\n        <use href="#penta-hex-motif"${flipAttr ? ` transform="${flipAttr.trim()}"` : ''} />\n      </g>`;
-      })
-      .join('\n');
+    const instances: string[] = [];
+    for (let row = minRow; row <= maxRow; row++) {
+      const rowBaseY = row * dy;
+      const alignedOffsetX = !isInterlocked && Math.abs(row) % 2 === 1 ? dx / 2 : 0;
+      const flipX = isMirror && Math.abs(row) % 2 === 1;
+
+      for (let col = minCol; col <= maxCol; col++) {
+        const inverted = isInterlocked && Math.abs(col) % 2 === 1;
+        const cx = col * dx + alignedOffsetX;
+        const cy = rowBaseY + (inverted ? invShiftY : 0);
+        if (cx + radius < 0 || cx - radius > patW || cy + radius < 0 || cy - radius > patH) {
+          continue;
+        }
+        const parts = [`translate(${cx.toFixed(3)} ${cy.toFixed(3)})`];
+        if (inverted) parts.push('rotate(180)');
+        if (flipX) parts.push('scale(-1 1)');
+        instances.push(`      <use href="#penta-motif" transform="${parts.join(' ')}" />`);
+      }
+    }
 
     return `<?xml version="1.0" encoding="UTF-8"?>
 <svg xmlns="http://www.w3.org/2000/svg" width="11in" height="11in" viewBox="0 0 ${size} ${size}">
-  <title>Penta Symmetry Studio Hex Tiled Pattern (11x11 in)</title>
+  <title>Penta Symmetry Studio Pentagon Tiled Pattern (11x11 in)</title>
   <defs>
 ${clipDefs}${imageDefsBlock}
-    <clipPath id="penta-hex-clip">
-      <polygon points="${hexClipPoints}" />
-    </clipPath>
     <g id="penta-tile-unit">
-      <rect x="0" y="0" width="${size}" height="${size}" fill="${escapeXml(options.backgroundColor)}" />
 ${layerGroups.join('\n')}
     </g>
-    <g id="penta-hex-motif">
-      <use href="#penta-tile-unit" transform="translate(0 ${yShift.toFixed(3)}) scale(${motifScale.toFixed(5)}) translate(${(-originX).toFixed(2)} ${(-originY).toFixed(2)})" />
+    <g id="penta-motif">
+      <use href="#penta-tile-unit" transform="scale(${motifScale.toFixed(5)}) translate(${(-originX).toFixed(2)} ${(-originY).toFixed(2)})" />
     </g>
     <pattern id="penta-tile-pattern" patternUnits="userSpaceOnUse" x="${xOffset.toFixed(3)}" y="${yOffset.toFixed(3)}" width="${patW.toFixed(3)}" height="${patH.toFixed(3)}"${patternTransformAttr}>
-${patternBody}
+${instances.join('\n')}
     </pattern>
   </defs>
-  <g id="layer-tiled" data-name="Hex Tiled Pattern">
+  <g id="layer-tiled" data-name="Pentagon Tiled Pattern">
     <rect x="0" y="0" width="${size}" height="${size}" fill="${escapeXml(options.backgroundColor)}" />
     <rect x="0" y="0" width="${size}" height="${size}" fill="url(#penta-tile-pattern)" />
   </g>

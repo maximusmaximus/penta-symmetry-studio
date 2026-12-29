@@ -110,23 +110,24 @@ describe('SVG export builder', () => {
     expect(svg).toContain('<use href="#img-purple"');
   });
 
-  it('wraps the motif in a hexagonal vector <pattern> for hex, flat, and mirror tiling', () => {
-    for (const layout of ['hex', 'flat', 'mirror'] as const) {
+  it('wraps transparent pentagons in a vector <pattern> with negative-gap overlap support', () => {
+    for (const layout of ['interlock', 'aligned', 'mirror'] as const) {
       const svg = buildSymmetrySvg({
         backgroundColor: '#0a0b0e',
         includeGuides: false,
         sections: {},
-        tile: { ...DEFAULT_TILE_SETTINGS, layout, scale: 0.38, gap: 0.1, rotationDeg: 25 },
+        tile: { ...DEFAULT_TILE_SETTINGS, layout, scale: 0.36, gap: -0.3, rotationDeg: 25 },
       });
-      expect(svg).toContain('id="penta-hex-clip"');
+      expect(svg).not.toContain('penta-hex-clip');
       expect(svg).toContain('id="penta-tile-pattern"');
       expect(svg).toContain('fill="url(#penta-tile-pattern)"');
       expect(svg).toContain('patternTransform="rotate(25.00 396 396)"');
-      const uses = svg.match(/<use href="#penta-hex-motif"/g)?.length ?? 0;
+      expect(svg).toContain('<use href="#penta-motif"');
+      if (layout === 'interlock' || layout === 'mirror') {
+        expect(svg).toContain('rotate(180)');
+      }
       if (layout === 'mirror') {
-        expect(uses).toBe(10);
-      } else {
-        expect(uses).toBe(5);
+        expect(svg).toContain('scale(-1 1)');
       }
     }
   });

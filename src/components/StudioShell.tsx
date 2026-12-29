@@ -546,7 +546,7 @@ export function StudioShell() {
             items={[
               '4 mirror-symmetric polygon layers inside one regular pentagon.',
               'Select a layer and tap the flashing Upload icon to fill its pieces.',
-              'Switch to Tile for edge-to-edge hexagonal repeats & 350 DPI exports.',
+              'Switch to Tile for interlocking pentagons, overlap, & 350 DPI exports.',
             ]}
           />
         </div>

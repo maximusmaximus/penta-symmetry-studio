@@ -2,15 +2,14 @@
 
 import { useCallback, useEffect, useRef, useState } from 'react';
 import {
-  HEX_MOTIF_FIT,
-  getHexLatticeMetrics,
   getPentagonFrame,
+  getPentagonLatticeMetrics,
   renderSymmetryPattern,
   stampTiledSurface,
 } from '@/lib/engine/renderer';
 import type { ImageTransform, StudioState, TileSettings } from '@/lib/engine/types';
 import type { SectionId } from '@/lib/geometry/constants';
-import { FUNDAMENTAL_DOMAINS, PENTAGON_Y_CENTER_OFFSET } from '@/lib/geometry/domains';
+import { FUNDAMENTAL_DOMAINS } from '@/lib/geometry/domains';
 import { hitTestSection } from '@/lib/geometry/symmetry';
 
 interface StudioCanvasProps {
@@ -82,7 +81,7 @@ export function StudioCanvas({
       const tileDisplayPx = Math.min(width, height) * current.tile.scale;
       // Quantize resolution buckets slightly so smooth scaling stays silky 60fps.
       const desired = Math.min(1024, Math.max(256, Math.ceil((tileDisplayPx * dpr) / 128) * 128));
-      const parts: string[] = [String(desired), current.backgroundColor];
+      const parts: string[] = [String(desired)];
       for (const id of ['purple', 'gold', 'red', 'teal'] as const) {
         const s = current.sections[id];
         parts.push(
@@ -104,16 +103,18 @@ export function StudioCanvas({
       if (ctx) {
         ctx.imageSmoothingEnabled = true;
         ctx.imageSmoothingQuality = 'high';
+        // Render strictly transparent outside the 5 pentagon edges so negative-gap overlaps layer cleanly!
         renderSymmetryPattern(ctx, {
           width: desired,
           height: desired,
           state: current,
+          skipBackground: true,
           showGuides: false,
           showEmptyTints: true,
           highlightActive: false,
           originX: desired / 2,
-          originY: desired / 2 + (desired / 2 / HEX_MOTIF_FIT) * PENTAGON_Y_CENTER_OFFSET,
-          scale: desired / 2 / HEX_MOTIF_FIT,
+          originY: desired / 2,
+          scale: desired / 2,
         });
       }
 
@@ -315,7 +316,7 @@ export function StudioCanvas({
         onGestureStart();
       }
       const tile = stateRef.current.tile;
-      const { dx: stepX, dy: stepY } = getHexLatticeMetrics(Math.min(width, height), tile);
+      const { dx: stepX, dy: stepY } = getPentagonLatticeMetrics(Math.min(width, height), tile);
       const rad = (-tile.rotationDeg * Math.PI) / 180;
       const localDx = dx * Math.cos(rad) - dy * Math.sin(rad);
       const localDy = dx * Math.sin(rad) + dy * Math.cos(rad);
