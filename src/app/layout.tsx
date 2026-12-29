@@ -3,12 +3,14 @@ import type { ReactNode } from 'react';
 import { AuthProvider } from '@/components/AuthProvider';
 import './globals.css';
 
+const basePath = process.env.NEXT_PUBLIC_BASE_PATH?.trim() || '';
+
 export const metadata: Metadata = {
   title: 'Penta Symmetry Studio',
   description:
     'Full-viewport pentagonal symmetry design studio with 5-fold rotations, reflections, and 11x11" @ 350 DPI PDF, PSD, SVG, and PNG export.',
   icons: {
-    icon: '/favicon.svg',
+    icon: `${basePath}/favicon.svg`,
   },
 };
 

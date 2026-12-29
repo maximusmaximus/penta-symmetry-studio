@@ -1,5 +1,7 @@
 # Penta Symmetry Studio
 
+**Live Demo (GitHub Pages):** [maximusmaximus.github.io/penta-symmetry-studio](https://maximusmaximus.github.io/penta-symmetry-studio/)
+
 Full-viewport design studio for creating pentagonal ($D_5$) symmetry patterns. Upload an image into any of the four minimal fundamental domain regions and watch 5-fold rotations (72° / 144°) and mirror reflections render in real time across the entire screen.
 
 Default print export is locked to **11 × 11 inches at 350 DPI** (`3850 × 3850 px`, `792 × 792 pt` PDF page).
@@ -96,9 +98,17 @@ To enable Google Sign-In and the cloud community gallery:
 
 When those variables are omitted, the app seamlessly falls back to local browser storage (`IndexedDB`) plus built-in procedural starter presets.
 
-## Cloudflare Pages Deployment & CI/CD
+## Deployment & CI/CD
 
-### Option A: GitHub Actions (already configured)
+### GitHub Pages (enabled automatically on `main`)
+
+The `deploy-pages` job in [`.github/workflows/ci-deploy.yml`](.github/workflows/ci-deploy.yml) rebuilds the static export with `NEXT_PUBLIC_BASE_PATH=/penta-symmetry-studio`, includes `out/.nojekyll`, and publishes directly to [maximusmaximus.github.io/penta-symmetry-studio](https://maximusmaximus.github.io/penta-symmetry-studio/) via GitHub Actions on every push to `main`.
+
+> When `NEXT_PUBLIC_FIREBASE_*` secrets are configured, add `maximusmaximus.github.io` to **Firebase Authentication → Authorized domains**. Without them, the live app still works completely in local browser (`IndexedDB`) + preset mode.
+
+### Cloudflare Pages
+
+#### Option A: GitHub Actions (already configured)
 
 Workflow: [`.github/workflows/ci-deploy.yml`](.github/workflows/ci-deploy.yml)
 
@@ -113,7 +123,7 @@ Required GitHub repository secrets (**Settings → Secrets and variables → Act
 - Optional variable: `CLOUDFLARE_PAGES_PROJECT` (defaults to `penta-symmetry-studio`)
 - Optional secrets for cloud Auth/Gallery builds: `NEXT_PUBLIC_FIREBASE_*` (all 6 keys)
 
-### Option B: Direct Cloudflare Pages Git Connection
+#### Option B: Direct Cloudflare Pages Git Connection
 
 Connect this repository in the Cloudflare Dashboard with:
 
