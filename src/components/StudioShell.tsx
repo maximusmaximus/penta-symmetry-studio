@@ -13,7 +13,6 @@ import {
 } from '@/lib/engine/history';
 import {
   blobToDataUrl,
-  createDemoArtSet,
   disposeSectionAsset,
   loadImageFromBlob,
 } from '@/lib/engine/imageLoader';
@@ -79,8 +78,8 @@ export function StudioShell() {
   const [galleryLoading, setGalleryLoading] = useState(false);
 
   const [toast, setToast] = useState<string | null>(null);
+  const [uploadFlashKey, setUploadFlashKey] = useState(0);
   const toastTimerRef = useRef<number | null>(null);
-  const demoSeedRef = useRef(0);
   const fileInputRef = useRef<HTMLInputElement>(null);
   const toolbarWrapRef = useRef<HTMLDivElement>(null);
   const panelWrapRef = useRef<HTMLDivElement>(null);
@@ -165,6 +164,7 @@ export function StudioShell() {
 
   const handleSelectSection = useCallback((id: SectionId) => {
     setState((prev) => (prev.activeSection === id ? prev : { ...prev, activeSection: id }));
+    setUploadFlashKey((k) => k + 1);
   }, []);
 
   const handleUpdateTransform = useCallback((id: SectionId, patch: Partial<ImageTransform>) => {
@@ -225,26 +225,6 @@ export function StudioShell() {
     },
     [recordHistoryPoint],
   );
-
-  const handleDemoArt = useCallback(async () => {
-    demoSeedRef.current += 1;
-    try {
-      const assets = await createDemoArtSet(demoSeedRef.current);
-      recordHistoryPoint();
-      setState((prev) => {
-        const nextSections = { ...prev.sections };
-        for (const id of SECTION_IDS) {
-          nextSections[id] = {
-            asset: assets[id],
-            transform: { ...DEFAULT_IMAGE_TRANSFORM },
-          };
-        }
-        return { ...prev, sections: nextSections };
-      });
-    } catch {
-      notify('Preset failed');
-    }
-  }, [notify, recordHistoryPoint]);
 
   const handleChangeBackground = useCallback(
     (hex: string) => {
@@ -536,7 +516,6 @@ export function StudioShell() {
     [state.sections],
   );
 
-  const hasAnyImage = SECTION_IDS.some((id) => filledSections[id]);
   const activeSectionState = state.sections[state.activeSection];
 
   return (
@@ -554,9 +533,10 @@ export function StudioShell() {
       <header className="pointer-events-none fixed left-4 top-4 z-20 flex items-center gap-2 sm:left-5 sm:top-5">
         <div className="pointer-events-auto flex items-center gap-2 rounded-full border border-white/15 bg-zinc-950/65 px-2.5 py-1.5 backdrop-blur-xl">
           <svg viewBox="0 0 24 24" className="h-4 w-4 shrink-0" aria-hidden="true">
-            <polygon points="12,2 21.5,8.9 17.9,20.1 6.1,20.1 2.5,8.9" fill="#14b8a6" opacity="0.85" />
-            <polygon points="12,6 17.7,10.1 15.5,16.9 8.5,16.9 6.3,10.1" fill="#f59e0b" />
-            <polygon points="12,9.5 14.9,11.6 13.8,15 10.2,15 9.1,11.6" fill="#9333ea" />
+            <polygon points="12,2 21.5,8.9 17.9,20.1 6.1,20.1 2.5,8.9" fill="#238174" />
+            <polygon points="12,2 12,12 2.5,8.9" fill="#5c45aa" />
+            <polygon points="12,2 21.5,8.9 12,12" fill="#d3922e" />
+            <polygon points="12,12 21.5,8.9 17.9,20.1" fill="#c03346" />
           </svg>
           <span className="text-xs font-semibold tracking-wide text-white">Penta</span>
           <InfoPopover
@@ -564,9 +544,9 @@ export function StudioShell() {
             align="left"
             title="Penta Symmetry Studio"
             items={[
-              'Upload images into the 4 shapes to build a 5-fold pattern.',
-              'Tap ✓ when finished to tile, scale, and save or export.',
-              'Sign in to save your designs and publish them on the site.',
+              '4 mirror-symmetric polygon layers inside one regular pentagon.',
+              'Select a layer and tap the flashing Upload icon to fill its pieces.',
+              'Switch to Tile for edge-to-edge hexagonal repeats & 350 DPI exports.',
             ]}
           />
         </div>
@@ -584,17 +564,6 @@ export function StudioShell() {
         onUndo={handleUndo}
         onRedo={handleRedo}
       />
-
-      {/* Subtle empty-state preset trigger (only in compose view) */}
-      {state.viewMode === 'compose' && !hasAnyImage && (
-        <button
-          type="button"
-          onClick={() => void handleDemoArt()}
-          className="fixed left-1/2 top-1/2 z-10 -translate-x-1/2 -translate-y-1/2 rounded-full border border-white/20 bg-zinc-950/60 px-4 py-2 text-xs font-medium text-white shadow-xl backdrop-blur-md transition hover:scale-105 hover:border-white/40 hover:bg-zinc-900/80 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-purple-400"
-        >
-          Try Preset
-        </button>
-      )}
 
       {/* Floating popovers above bottom dock (click off anywhere to close) */}
       <div ref={panelWrapRef}>
@@ -659,6 +628,7 @@ export function StudioShell() {
           showGuides={state.showGuides}
           tileLayout={state.tile.layout}
           openPanel={openPanel}
+          uploadFlashKey={uploadFlashKey}
           onSelectSection={handleSelectSection}
           onUploadClick={() => fileInputRef.current?.click()}
           onToggleAdjust={() => setOpenPanel((p) => (p === 'adjust' ? null : 'adjust'))}

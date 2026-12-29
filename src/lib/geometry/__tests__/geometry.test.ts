@@ -8,11 +8,11 @@ import {
 } from '../constants';
 import {
   FUNDAMENTAL_DOMAINS,
-  WEDGE_OUTER_TRIANGLE,
-  computeSignedPolygonArea,
-  getSectionSvgPoints,
+  computeLayerArea,
+  computeRegularPentagonArea,
+  getSectionSvgPathD,
 } from '../domains';
-import { D5_TRANSFORMS, foldPointToFundamentalWedge, hitTestSection } from '../symmetry';
+import { hitTestSection, isInsidePentagon, mirrorSectionId } from '../symmetry';
 
 describe('geometry constants', () => {
   it('locks print export dimensions to 11x11 inches @ 350 DPI', () => {
@@ -23,76 +23,54 @@ describe('geometry constants', () => {
   });
 });
 
-describe('fundamental domain polygons', () => {
-  it('partitions the 36-degree wedge with exact area sum and consistent winding', () => {
-    const outerArea = Math.abs(computeSignedPolygonArea(WEDGE_OUTER_TRIANGLE));
-    let sumArea = 0;
+describe('reference 4-layer pentagon dissection', () => {
+  it('partitions the regular pentagon into 4 balanced mirror-symmetric layers (~25% each)', () => {
+    const pentArea = computeRegularPentagonArea();
+    let totalArea = 0;
 
     for (const id of SECTION_IDS) {
-      const signedArea = computeSignedPolygonArea(FUNDAMENTAL_DOMAINS[id].vertices);
-      expect(signedArea).toBeGreaterThan(0);
-      sumArea += signedArea;
+      const area = computeLayerArea(id);
+      const pct = area / pentArea;
+      expect(pct).toBeGreaterThan(0.24);
+      expect(pct).toBeLessThan(0.26);
+      expect(FUNDAMENTAL_DOMAINS[id].shapes.length).toBeGreaterThanOrEqual(15);
+      totalArea += area;
     }
 
-    expect(Math.abs(sumArea - outerArea)).toBeLessThan(1e-9);
+    // Total sum covers the full regular pentagon within 0.5% tolerance.
+    expect(Math.abs(totalArea - pentArea) / pentArea).toBeLessThan(0.005);
+    // Exact mirror pairs share identical areas.
+    expect(computeLayerArea('purple')).toBeCloseTo(computeLayerArea('gold'), 2);
+    expect(computeLayerArea('red')).toBeCloseTo(computeLayerArea('teal'), 2);
   });
 
-  it('produces valid SVG polygon points strings', () => {
-    const pts = getSectionSvgPoints('purple', 396, 396);
-    const pairs = pts.split(' ');
-    expect(pairs.length).toBe(3);
-    for (const pair of pairs) {
-      const [x, y] = pair.split(',').map(Number);
-      expect(Number.isFinite(x)).toBe(true);
-      expect(Number.isFinite(y)).toBe(true);
+  it('produces valid evenodd compound SVG path strings', () => {
+    for (const id of SECTION_IDS) {
+      const d = getSectionSvgPathD(id, 350, 396, 420);
+      expect(d.startsWith('M')).toBe(true);
+      expect(d.endsWith('Z')).toBe(true);
+      expect(d.split('Z').length - 1).toBeGreaterThanOrEqual(FUNDAMENTAL_DOMAINS[id].shapes.length);
     }
   });
 });
 
-describe('D5 symmetry engine', () => {
-  it('contains exactly 10 unique transforms including 72 and 144 degree rotations and reflections', () => {
-    expect(D5_TRANSFORMS.length).toBe(10);
-    const keys = new Set(D5_TRANSFORMS.map((t) => `${t.rotationDeg}:${t.reflected}`));
-    expect(keys.size).toBe(10);
-    expect(keys.has('72:false')).toBe(true);
-    expect(keys.has('144:false')).toBe(true);
-    expect(keys.has('0:true')).toBe(true);
-    expect(keys.has('72:true')).toBe(true);
-    expect(keys.has('144:true')).toBe(true);
+describe('layer hit-testing and mirror relationships', () => {
+  it('returns null outside the pentagon and hits all 4 layers accurately inside', () => {
+    expect(isInsidePentagon(1.5, 1.5)).toBe(false);
+    expect(hitTestSection(1.5, 1.5)).toBeNull();
+    expect(hitTestSection(0, -1.2)).toBeNull();
+
+    // Sample known interior coordinates (from left-right mirror halves near top/bottom outer edges)
+    expect(hitTestSection(-0.12, -0.78)).toBe('purple');
+    expect(hitTestSection(0.12, -0.78)).toBe('gold');
+    expect(hitTestSection(-0.15, 0.72)).toBe('red');
+    expect(hitTestSection(0.15, 0.72)).toBe('teal');
   });
 
-  it('folds rotated and reflected points into the canonical 36-degree wedge', () => {
-    const angle = (-72 * Math.PI) / 180;
-    const baseX = Math.cos(angle) * 0.5;
-    const baseY = Math.sin(angle) * 0.5;
-
-    for (const t of D5_TRANSFORMS) {
-      const rx = t.reflected ? -baseX : baseX;
-      const ry = baseY;
-      const cos = Math.cos(t.rotationRad);
-      const sin = Math.sin(t.rotationRad);
-      const tx = rx * cos - ry * sin;
-      const ty = rx * sin + ry * cos;
-
-      const folded = foldPointToFundamentalWedge(tx, ty);
-      expect(folded.x).toBeCloseTo(baseX, 8);
-      expect(folded.y).toBeCloseTo(baseY, 8);
-    }
-  });
-
-  it('hit-tests all 4 regions accurately across symmetry sectors', () => {
-    for (const id of SECTION_IDS) {
-      const c = FUNDAMENTAL_DOMAINS[id].centroid;
-      // Direct canonical wedge centroid
-      expect(hitTestSection(c.x, c.y)).toBe(id);
-
-      // Reflected & rotated 144°
-      const rx = -c.x;
-      const ry = c.y;
-      const rad = (144 * Math.PI) / 180;
-      const tx = rx * Math.cos(rad) - ry * Math.sin(rad);
-      const ty = rx * Math.sin(rad) + ry * Math.cos(rad);
-      expect(hitTestSection(tx, ty)).toBe(id);
-    }
+  it('maps left-right mirror pairs correctly', () => {
+    expect(mirrorSectionId('purple')).toBe('gold');
+    expect(mirrorSectionId('gold')).toBe('purple');
+    expect(mirrorSectionId('red')).toBe('teal');
+    expect(mirrorSectionId('teal')).toBe('red');
   });
 });

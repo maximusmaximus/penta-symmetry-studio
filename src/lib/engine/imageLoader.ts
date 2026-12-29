@@ -114,10 +114,10 @@ interface PaletteConfig {
 
 const DEMO_PALETTES: readonly Record<SectionId, PaletteConfig>[] = [
   {
-    purple: { bg: ['#3b0764', '#9333ea'], accents: ['#e879f9', '#6366f1', '#f5d0fe'], stroke: 'rgba(255,255,255,0.22)' },
-    gold: { bg: ['#78350f', '#f59e0b'], accents: ['#fde68a', '#fb923c', '#fef3c7'], stroke: 'rgba(255,255,255,0.26)' },
-    red: { bg: ['#7f1d1d', '#ef4444'], accents: ['#fca5a5', '#f43f5e', '#fecdd3'], stroke: 'rgba(255,255,255,0.2)' },
-    teal: { bg: ['#042f2e', '#0d9488'], accents: ['#2dd4bf', '#0ea5e9', '#99f6e4'], stroke: 'rgba(255,255,255,0.18)' },
+    purple: { bg: ['#31216d', '#5c45aa'], accents: ['#a796ff', '#7c69d6', '#e0d8ff'], stroke: 'rgba(255,255,255,0.22)' },
+    gold: { bg: ['#7a4d0e', '#d3922e'], accents: ['#ffd076', '#f2b14b', '#fff3cf'], stroke: 'rgba(255,255,255,0.26)' },
+    red: { bg: ['#6e1320', '#c03346'], accents: ['#ff7d90', '#e35568', '#ffd3da'], stroke: 'rgba(255,255,255,0.2)' },
+    teal: { bg: ['#0e423a', '#238174'], accents: ['#5ee6d2', '#35a998', '#c6f8ef'], stroke: 'rgba(255,255,255,0.18)' },
   },
   {
     purple: { bg: ['#1e1b4b', '#7c3aed'], accents: ['#a78bfa', '#38bdf8', '#c4b5fd'], stroke: 'rgba(255,255,255,0.24)' },

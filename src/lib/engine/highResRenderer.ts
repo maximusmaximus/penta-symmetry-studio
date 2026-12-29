@@ -1,6 +1,12 @@
 import { EXPORT_PX, RENDER_ORDER, type SectionId } from '@/lib/geometry/constants';
-import { getSectionMaxRadius } from '@/lib/geometry/domains';
-import { HEX_MOTIF_FIT, renderGuidesPass, renderSectionPass, stampTiledSurface } from './renderer';
+import { PENTAGON_Y_CENTER_OFFSET, getSectionMaxRadius } from '@/lib/geometry/domains';
+import {
+  HEX_MOTIF_FIT,
+  getPentagonFrame,
+  renderGuidesPass,
+  renderSectionPass,
+  stampTiledSurface,
+} from './renderer';
 import type { StudioState } from './types';
 
 export type RenderSurface = OffscreenCanvas | HTMLCanvasElement;
@@ -90,6 +96,16 @@ async function renderSingleTileSurface(
       ctx.fillRect(0, 0, size, size);
     }
 
+    const factor = options.scaleFactor ?? 1;
+    const frame =
+      factor > 1
+        ? {
+            scale: size / 2 / factor,
+            originX: size / 2,
+            originY: size / 2 + (size / 2 / factor) * PENTAGON_Y_CENTER_OFFSET,
+          }
+        : getPentagonFrame(size, size, 0.45);
+
     const baseOptions = {
       width: size,
       height: size,
@@ -97,9 +113,9 @@ async function renderSingleTileSurface(
       showEmptyTints: false,
       highlightActive: false,
       showGuides: false,
-      originX: size / 2,
-      originY: size / 2,
-      scale: (size / 2) / (options.scaleFactor ?? 1),
+      originX: frame.originX,
+      originY: frame.originY,
+      scale: frame.scale,
     };
 
     const cap = options.progressCap ?? 0.85;
@@ -223,7 +239,7 @@ export function renderSectionLayerImageData(
           highlightActive: false,
           showGuides: false,
           originX: tilePx / 2,
-          originY: tilePx / 2,
+          originY: tilePx / 2 + (tilePx / 2 / HEX_MOTIF_FIT) * PENTAGON_Y_CENTER_OFFSET,
           scale: tilePx / 2 / HEX_MOTIF_FIT,
         },
         sectionId,
@@ -243,14 +259,16 @@ export function renderSectionLayerImageData(
     }
   }
 
-  const scale = canvasSize / 2;
+  const frame = getPentagonFrame(canvasSize, canvasSize, 0.45);
+  const scale = frame.scale;
   const radius = getSectionMaxRadius(sectionId);
-  const center = canvasSize / 2;
+  const centerX = frame.originX;
+  const centerY = frame.originY;
 
-  const left = Math.max(0, Math.floor(center - radius * scale) - 4);
-  const top = Math.max(0, Math.floor(center - radius * scale) - 4);
-  const right = Math.min(canvasSize, Math.ceil(center + radius * scale) + 4);
-  const bottom = Math.min(canvasSize, Math.ceil(center + radius * scale) + 4);
+  const left = Math.max(0, Math.floor(centerX - radius * scale) - 4);
+  const top = Math.max(0, Math.floor(centerY - radius * scale) - 4);
+  const right = Math.min(canvasSize, Math.ceil(centerX + radius * scale) + 4);
+  const bottom = Math.min(canvasSize, Math.ceil(centerY + radius * scale) + 4);
 
   const width = Math.max(1, right - left);
   const height = Math.max(1, bottom - top);
@@ -271,8 +289,8 @@ export function renderSectionLayerImageData(
         showEmptyTints: false,
         highlightActive: false,
         showGuides: false,
-        originX: center - left,
-        originY: center - top,
+        originX: centerX - left,
+        originY: centerY - top,
         scale,
       },
       sectionId,

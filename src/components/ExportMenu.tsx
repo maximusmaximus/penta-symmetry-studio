@@ -42,7 +42,7 @@ export function ExportMenu({ tiled, exporting, progress, onExport }: ExportMenuP
           items={[
             'PDF: 792×792 pt print page at 350 DPI (3850 px).',
             'JPG & PNG: High-res 3850×3850 px tagged at 350 DPI.',
-            'PSD: Layered file (Core, Star, Shield, Field). SVG: Editable vector masks.',
+            'PSD: Layered file (Purple, Gold, Red, Teal). SVG: Editable vector masks.',
           ]}
         />
       </div>

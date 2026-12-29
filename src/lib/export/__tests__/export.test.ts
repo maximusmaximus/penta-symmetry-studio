@@ -8,16 +8,13 @@ function buildMinimalPng(): Uint8Array {
   // 8-byte signature + 25-byte IHDR + 12-byte IEND
   const out = new Uint8Array(8 + 25 + 12);
   out.set([137, 80, 78, 71, 13, 10, 26, 10], 0);
-  // IHDR length = 13
   out.set([0, 0, 0, 13, 73, 72, 68, 82], 8);
-  // width=1, height=1, bitDepth=8, colorType=2, compression=0, filter=0, interlace=0
   out.set([0, 0, 0, 1, 0, 0, 0, 1, 8, 2, 0, 0, 0], 16);
   const ihdrCrc = crc32(out.subarray(12, 29));
   out[29] = (ihdrCrc >>> 24) & 0xff;
   out[30] = (ihdrCrc >>> 16) & 0xff;
   out[31] = (ihdrCrc >>> 8) & 0xff;
   out[32] = ihdrCrc & 0xff;
-  // IEND
   out.set([0, 0, 0, 0, 73, 69, 78, 68, 0xae, 0x42, 0x60, 0x82], 33);
   return out;
 }
@@ -57,14 +54,14 @@ describe('PNG DPI metadata injection', () => {
 describe('JPEG DPI metadata injection', () => {
   it('updates an existing JFIF APP0 header to 350 DPI', () => {
     const jpeg = new Uint8Array([
-      0xff, 0xd8, // SOI
-      0xff, 0xe0, 0x00, 0x10, // APP0, len=16
-      0x4a, 0x46, 0x49, 0x46, 0x00, // "JFIF\0"
-      0x01, 0x01, // v1.01
-      0x00, // no units
-      0x00, 0x01, 0x00, 0x01, // 1x1
-      0x00, 0x00, // no thumbnail
-      0xff, 0xd9, // EOI
+      0xff, 0xd8,
+      0xff, 0xe0, 0x00, 0x10,
+      0x4a, 0x46, 0x49, 0x46, 0x00,
+      0x01, 0x01,
+      0x00,
+      0x00, 0x01, 0x00, 0x01,
+      0x00, 0x00,
+      0xff, 0xd9,
     ]);
     const stamped = injectJpegDpi(jpeg, 350);
     expect(stamped.byteLength).toBe(jpeg.byteLength);
@@ -86,7 +83,7 @@ describe('JPEG DPI metadata injection', () => {
 });
 
 describe('SVG export builder', () => {
-  it('generates valid 11x11 in (792x792 pt) SVG with all clipPaths and 10 D5 groups per layer', () => {
+  it('generates valid 11x11 in (792x792 pt) SVG with evenodd compound clipPaths for all 4 layers', () => {
     const svg = buildSymmetrySvg({
       backgroundColor: '#0a0b0e',
       includeGuides: true,
@@ -109,8 +106,8 @@ describe('SVG export builder', () => {
       expect(svg).toContain(`id="layer-${id}"`);
     }
 
-    const useMatches = svg.match(/<use href="#img-purple"/g);
-    expect(useMatches?.length).toBe(10);
+    expect(svg).toContain('clip-rule="evenodd"');
+    expect(svg).toContain('<use href="#img-purple"');
   });
 
   it('wraps the motif in a hexagonal vector <pattern> for hex, flat, and mirror tiling', () => {

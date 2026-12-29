@@ -4,12 +4,13 @@ import { useCallback, useEffect, useRef, useState } from 'react';
 import {
   HEX_MOTIF_FIT,
   getHexLatticeMetrics,
+  getPentagonFrame,
   renderSymmetryPattern,
   stampTiledSurface,
 } from '@/lib/engine/renderer';
 import type { ImageTransform, StudioState, TileSettings } from '@/lib/engine/types';
 import type { SectionId } from '@/lib/geometry/constants';
-import { FUNDAMENTAL_DOMAINS } from '@/lib/geometry/domains';
+import { FUNDAMENTAL_DOMAINS, PENTAGON_Y_CENTER_OFFSET } from '@/lib/geometry/domains';
 import { hitTestSection } from '@/lib/geometry/symmetry';
 
 interface StudioCanvasProps {
@@ -111,7 +112,7 @@ export function StudioCanvas({
           showEmptyTints: true,
           highlightActive: false,
           originX: desired / 2,
-          originY: desired / 2,
+          originY: desired / 2 + (desired / 2 / HEX_MOTIF_FIT) * PENTAGON_Y_CENTER_OFFSET,
           scale: desired / 2 / HEX_MOTIF_FIT,
         });
       }
@@ -206,10 +207,10 @@ export function StudioCanvas({
 
   const toNormalizedCoords = (clientX: number, clientY: number) => {
     const { width, height } = sizeRef.current;
-    const scale = Math.min(width, height) / 2;
+    const frame = getPentagonFrame(width, height, 0.44);
     return {
-      x: (clientX - width / 2) / Math.max(1, scale),
-      y: (clientY - height / 2) / Math.max(1, scale),
+      x: (clientX - frame.originX) / Math.max(1, frame.scale),
+      y: (clientY - frame.originY) / Math.max(1, frame.scale),
     };
   };
 
@@ -261,6 +262,10 @@ export function StudioCanvas({
 
     const norm = toNormalizedCoords(e.clientX, e.clientY);
     const hit = hitTestSection(norm.x, norm.y);
+    if (!hit) {
+      dragRef.current = null;
+      return;
+    }
     onSelectSection(hit);
 
     const active = current.sections[hit];
@@ -329,10 +334,10 @@ export function StudioCanvas({
       onGestureStart();
     }
 
-    const canvasScale = Math.min(width, height) / 2;
+    const frame = getPentagonFrame(width, height, 0.44);
     const bounds = FUNDAMENTAL_DOMAINS[drag.section].fitBounds;
-    const denomX = Math.max(24, bounds.width * canvasScale);
-    const denomY = Math.max(24, bounds.height * canvasScale);
+    const denomX = Math.max(24, bounds.width * frame.scale);
+    const denomY = Math.max(24, bounds.height * frame.scale);
 
     onUpdateTransform(drag.section, {
       offsetX: Math.max(-1.5, Math.min(1.5, drag.startOffsetX + dx / denomX)),
@@ -388,9 +393,11 @@ export function StudioCanvas({
     e.dataTransfer.dropEffect = 'copy';
     const norm = toNormalizedCoords(e.clientX, e.clientY);
     const hit = hitTestSection(norm.x, norm.y);
-    if (hit !== dragHoverSection) {
+    if (hit && hit !== dragHoverSection) {
       setDragHoverSection(hit);
       onSelectSection(hit);
+    } else if (!hit && dragHoverSection) {
+      setDragHoverSection(null);
     }
   };
 
@@ -402,7 +409,7 @@ export function StudioCanvas({
     if (stateRef.current.viewMode === 'tile') return;
     e.preventDefault();
     const norm = toNormalizedCoords(e.clientX, e.clientY);
-    const hit = hitTestSection(norm.x, norm.y);
+    const hit = hitTestSection(norm.x, norm.y) ?? stateRef.current.activeSection;
     setDragHoverSection(null);
     const file = e.dataTransfer.files?.[0];
     if (file && file.type.startsWith('image/')) {

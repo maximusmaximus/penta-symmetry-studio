@@ -39,6 +39,7 @@ interface FloatingToolbarProps {
   showGuides: boolean;
   tileLayout: TileLayout;
   openPanel: 'adjust' | 'export' | null;
+  uploadFlashKey: number;
   onSelectSection: (id: SectionId) => void;
   onUploadClick: () => void;
   onToggleAdjust: () => void;
@@ -68,6 +69,7 @@ export function FloatingToolbar({
   showGuides,
   tileLayout,
   openPanel,
+  uploadFlashKey,
   onSelectSection,
   onUploadClick,
   onToggleAdjust,
@@ -129,11 +131,19 @@ export function FloatingToolbar({
           <button
             type="button"
             onClick={onUploadClick}
-            aria-label="Upload image (U)"
-            title="Upload (U)"
-            className="flex h-8 w-8 shrink-0 items-center justify-center rounded-full text-zinc-200 transition hover:bg-white/10 hover:text-white focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-purple-400 sm:h-9 sm:w-9"
+            aria-label={`Upload image for ${FUNDAMENTAL_DOMAINS[activeSection].label} (U)`}
+            title={`Upload ${FUNDAMENTAL_DOMAINS[activeSection].label} (U)`}
+            className="relative flex h-8 w-8 shrink-0 items-center justify-center rounded-full text-zinc-100 transition hover:bg-white/15 hover:text-white focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-purple-400 sm:h-9 sm:w-9"
           >
-            <Upload className="h-4 w-4" aria-hidden="true" />
+            {uploadFlashKey > 0 && (
+              <span
+                key={uploadFlashKey}
+                aria-hidden="true"
+                style={{ '--flash-color': FUNDAMENTAL_DOMAINS[activeSection].accentLight } as React.CSSProperties}
+                className="animate-upload-flash pointer-events-none absolute inset-0 rounded-full"
+              />
+            )}
+            <Upload className="relative h-4 w-4" aria-hidden="true" />
           </button>
 
           <button
@@ -217,9 +227,9 @@ export function FloatingToolbar({
             <InfoPopover
               title="Penta Symmetry"
               items={[
-                'Keys 1–4 pick Core, Star, Shield, or Field.',
-                'Click a region + U (or drag/drop) to upload art.',
-                'Tap ✓ when done to tile, scale, and save/export.',
+                'Tap any colored shape (or keys 1–4) to pick a layer.',
+                'The Upload icon flashes — tap it (or drag/drop) to fill that layer.',
+                'Use Single / Tile (or ✓) to tile across hexagons and export.',
               ]}
             />
           </div>

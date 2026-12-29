@@ -3,7 +3,7 @@ import {
   HEX_MOTIF_FIT,
   getHexLatticeMetrics,
   getHexVertices,
-  getUniqueGuideSegments,
+  getPentagonFrame,
 } from '@/lib/engine/renderer';
 import type { ImageTransform, StudioState, TileSettings } from '@/lib/engine/types';
 import {
@@ -12,8 +12,12 @@ import {
   SECTION_IDS,
   type SectionId,
 } from '@/lib/geometry/constants';
-import { FUNDAMENTAL_DOMAINS, getSectionSvgPoints } from '@/lib/geometry/domains';
-import { D5_TRANSFORMS, getSvgSymmetryTransform } from '@/lib/geometry/symmetry';
+import {
+  FUNDAMENTAL_DOMAINS,
+  PENTAGON_OUTER_VERTICES,
+  PENTAGON_Y_CENTER_OFFSET,
+  getSectionSvgPathD,
+} from '@/lib/geometry/domains';
 import { triggerBlobDownload } from './download';
 
 export interface SvgSectionPayload {
@@ -39,25 +43,26 @@ function escapeXml(value: string): string {
     .replaceAll("'", '&apos;');
 }
 
-const UNIQUE_GUIDE_SEGMENTS = getUniqueGuideSegments();
-
 /**
  * Generates an Adobe Illustrator-compatible SVG (11×11 in / 792×792 pt)
- * with explicit vector <clipPath> definitions and 10 D5 symmetry groups per layer.
+ * with exact evenodd compound <clipPath> definitions for all 4 pentagon layers.
  * When `tile` is provided, wraps the motif in a hexagonal honeycomb vector <pattern>.
  */
 export function buildSymmetrySvg(options: BuildSvgOptions): string {
   const size = EXPORT_PDF_PT; // 792 pt = 11 in
   const center = size / 2; // 396 pt
-  const scale = size / 2; // 396 pt = radius 1.0
+  const frame = getPentagonFrame(size, size, 0.45);
+  const scale = frame.scale;
+  const originX = frame.originX;
+  const originY = frame.originY;
 
   const isLightBg =
     options.backgroundColor.toLowerCase() === '#ffffff' ||
     options.backgroundColor.toLowerCase() === '#f5f0e8';
 
   const clipDefs = SECTION_IDS.map((id) => {
-    const pts = getSectionSvgPoints(id, scale, center);
-    return `    <clipPath id="clip-${id}">\n      <polygon points="${pts}" />\n    </clipPath>`;
+    const d = getSectionSvgPathD(id, scale, originX, originY);
+    return `    <clipPath id="clip-${id}" clipPathUnits="userSpaceOnUse">\n      <path d="${d}" clip-rule="evenodd" />\n    </clipPath>`;
   }).join('\n');
 
   const imageDefs: string[] = [];
@@ -66,12 +71,12 @@ export function buildSymmetrySvg(options: BuildSvgOptions): string {
   for (const id of RENDER_ORDER) {
     const payload = options.sections[id];
     const domain = FUNDAMENTAL_DOMAINS[id];
-    const pts = getSectionSvgPoints(id, scale, center);
+    const d = getSectionSvgPathD(id, scale, originX, originY);
 
     if (payload?.dataUrl) {
       const bounds = domain.fitBounds;
-      const cx = center + (bounds.minX + bounds.width / 2) * scale;
-      const cy = center + (bounds.minY + bounds.height / 2) * scale;
+      const cx = originX + (bounds.minX + bounds.width / 2) * scale;
+      const cy = originY + (bounds.minY + bounds.height / 2) * scale;
       const boxW = bounds.width * scale;
       const boxH = bounds.height * scale;
 
@@ -86,8 +91,8 @@ export function buildSymmetrySvg(options: BuildSvgOptions): string {
         drawW = boxW;
         drawH = drawW / Math.max(1e-6, imgRatio);
       }
-      drawW *= 1.06;
-      drawH *= 1.06;
+      drawW *= 1.04;
+      drawH *= 1.04;
 
       const tx = cx + payload.transform.offsetX * boxW;
       const ty = cy + payload.transform.offsetY * boxH;
@@ -99,38 +104,27 @@ export function buildSymmetrySvg(options: BuildSvgOptions): string {
         `    <image id="img-${id}" href="${escapeXml(payload.dataUrl)}" x="${(-drawW / 2).toFixed(2)}" y="${(-drawH / 2).toFixed(2)}" width="${drawW.toFixed(2)}" height="${drawH.toFixed(2)}" preserveAspectRatio="none" />`,
       );
 
-      const instances = D5_TRANSFORMS.map((t) => {
-        const tf = getSvgSymmetryTransform(t, center, center);
-        return `      <g transform="${tf}" clip-path="url(#clip-${id})">\n        <use href="#img-${id}" transform="${imgTransform}" />\n      </g>`;
-      }).join('\n');
-
-      layerGroups.push(`  <g id="layer-${id}" data-name="${escapeXml(domain.psdName)}">\n${instances}\n  </g>`);
+      layerGroups.push(
+        `  <g id="layer-${id}" data-name="${escapeXml(domain.psdName)}" clip-path="url(#clip-${id})">\n    <use href="#img-${id}" transform="${imgTransform}" />\n  </g>`,
+      );
     } else {
-      const instances = D5_TRANSFORMS.map((t) => {
-        const tf = getSvgSymmetryTransform(t, center, center);
-        return `      <g transform="${tf}">\n        <polygon points="${pts}" fill="${domain.color}" fill-opacity="0.16" />\n      </g>`;
-      }).join('\n');
-
-      layerGroups.push(`  <g id="layer-${id}" data-name="${escapeXml(domain.psdName)}">\n${instances}\n  </g>`);
+      layerGroups.push(
+        `  <g id="layer-${id}" data-name="${escapeXml(domain.psdName)}">\n    <path d="${d}" fill="${domain.color}" fill-rule="evenodd" />\n  </g>`,
+      );
     }
   }
 
   let guidesGroup = '';
   if (options.includeGuides !== false && !options.tile) {
-    const stroke = isLightBg ? 'rgba(15,23,42,0.22)' : 'rgba(255,255,255,0.26)';
-    const pathParts = UNIQUE_GUIDE_SEGMENTS.map((seg) => {
-      const x1 = (center + seg.a.x * scale).toFixed(2);
-      const y1 = (center + seg.a.y * scale).toFixed(2);
-      const x2 = (center + seg.b.x * scale).toFixed(2);
-      const y2 = (center + seg.b.y * scale).toFixed(2);
-      return `M${x1},${y1}L${x2},${y2}`;
-    });
-    const d = pathParts.join(' ');
-    const guideInstances = D5_TRANSFORMS.map((t) => {
-      const tf = getSvgSymmetryTransform(t, center, center);
-      return `      <path transform="${tf}" d="${d}" />`;
+    const stroke = isLightBg ? 'rgba(15,23,42,0.28)' : 'rgba(255,255,255,0.52)';
+    const layerLines = SECTION_IDS.map((id) => {
+      const d = getSectionSvgPathD(id, scale, originX, originY);
+      return `    <path d="${d}" />`;
     }).join('\n');
-    guidesGroup = `\n  <g id="layer-guides" data-name="Guides" fill="none" stroke="${stroke}" stroke-width="0.75" stroke-linecap="round" stroke-linejoin="round">\n${guideInstances}\n  </g>`;
+    const outerPts = PENTAGON_OUTER_VERTICES.map(
+      (p) => `${(originX + p.x * scale).toFixed(2)},${(originY + p.y * scale).toFixed(2)}`,
+    ).join(' ');
+    guidesGroup = `\n  <g id="layer-guides" data-name="Guides" fill="none" stroke="${stroke}" stroke-width="0.75" stroke-linejoin="round">\n${layerLines}\n    <polygon points="${outerPts}" stroke-width="1" />\n  </g>`;
   }
 
   const imageDefsBlock = imageDefs.length > 0 ? `\n${imageDefs.join('\n')}` : '';
@@ -138,7 +132,7 @@ export function buildSymmetrySvg(options: BuildSvgOptions): string {
   if (options.tile) {
     const { radius, orientation, dx, dy } = getHexLatticeMetrics(size, options.tile);
     const isMirror = options.tile.layout === 'mirror';
-    const motifScale = radius / (center * HEX_MOTIF_FIT);
+    const motifScale = radius / (scale * HEX_MOTIF_FIT);
     const hexClipPoints = getHexVertices(0, 0, radius, orientation)
       .map((p) => `${p.x.toFixed(3)},${p.y.toFixed(3)}`)
       .join(' ');
@@ -147,6 +141,7 @@ export function buildSymmetrySvg(options: BuildSvgOptions): string {
     const patH = orientation === 'pointy' ? dy * 2 : dy;
     const xOffset = center + options.tile.offsetX * dx;
     const yOffset = center + options.tile.offsetY * dy;
+    const yShift = (radius / HEX_MOTIF_FIT) * PENTAGON_Y_CENTER_OFFSET;
 
     const patternTransformAttr =
       Math.abs(options.tile.rotationDeg) > 0.001
@@ -205,7 +200,7 @@ ${clipDefs}${imageDefsBlock}
 ${layerGroups.join('\n')}
     </g>
     <g id="penta-hex-motif">
-      <use href="#penta-tile-unit" transform="scale(${motifScale.toFixed(5)}) translate(${-center} ${-center})" />
+      <use href="#penta-tile-unit" transform="translate(0 ${yShift.toFixed(3)}) scale(${motifScale.toFixed(5)}) translate(${(-originX).toFixed(2)} ${(-originY).toFixed(2)})" />
     </g>
     <pattern id="penta-tile-pattern" patternUnits="userSpaceOnUse" x="${xOffset.toFixed(3)}" y="${yOffset.toFixed(3)}" width="${patW.toFixed(3)}" height="${patH.toFixed(3)}"${patternTransformAttr}>
 ${patternBody}

@@ -8,7 +8,7 @@ Default print export is locked to **11 × 11 inches at 350 DPI** (`3850 × 3850 
 
 ## Key Features
 
-- **Minimal $D_5$ fundamental domains**: Exact non-overlapping partition of the 36° symmetry wedge into **Core** (purple), **Star** (gold), **Shield** (red), and **Field** (teal) polygons.
+- **4-layer shattered pentagon composition**: Exact vector extraction of the 84-polygon reference diagram with exact left-right mirror symmetry (`Purple ↔ Gold`, `Red ↔ Teal`, ~25% area each). Selecting any layer highlights all its pieces and flashes the **Upload** button so you know immediately where to upload artwork.
 - **Large Undo / Redo & click-off dismissal**: Prominent left/right Undo & Redo controls across both views (with `Ctrl/Cmd+Z` and `Ctrl/Cmd+Shift+Z`), gesture-level history coalescing, and click-anywhere-outside dismissal for every popover and modal.
 - **Hexagonal Honeycomb Tiling (`✓` / `Single | Tile`)**: Switch anytime to Tiled View where your motif is framed inside regular 6-sided hexagons tiled edge-to-edge in **Pointy Hex**, **Flat Hex**, or **Mirror Hex** repeat, with adjustable scale (`15%–100%`), uniform hex-side **gap** (`0%–35%`), and **rotation** (`-180°–180°`).
 - **Real-time responsive canvas**: Full-bleed `h-dvh` HTML Canvas with `ResizeObserver`, `devicePixelRatio` crispness (capped at 3×), seamless anti-aliasing bleed compensation, drag-to-pan, scroll/pinch-to-zoom, and drag-and-drop image upload directly onto any region.
@@ -38,18 +38,18 @@ Next.js static export deployed on **Cloudflare Pages** pairs cleanly with **Fire
 
 > Note: `public/_headers` sets `Cross-Origin-Opener-Policy: same-origin-allow-popups` so Firebase Google Sign-In popups work reliably on Cloudflare Pages.
 
-## Geometry & $D_5$ Symmetry
+## Geometry & Mirror Symmetry
 
-The fundamental domain spans the 36° wedge between vertex mirror axis $\vec{u}_0$ ($-90^\circ$) and edge-midpoint mirror axis $\vec{u}_1$ ($-54^\circ$):
+The pentagon is partitioned into 4 intricate, mutually exclusive multi-polygon layers (84 total polygons extracted from the reference diagram into [`src/lib/geometry/pentagonData.ts`](src/lib/geometry/pentagonData.ts)) with exact left-right mirror symmetry across the vertical centerline:
 
-| Key | Section | Color | Role |
-|-----|---------|-------|------|
-| `1` | Core | `#9333ea` (Purple) | Central pentagon core |
-| `2` | Star | `#f59e0b` (Gold) | Inner 5-point star petals |
-| `3` | Shield | `#ef4444` (Red) | Mid-ring crown shields |
-| `4` | Field | `#14b8a6` (Teal) | Outer background field extending past viewport edges |
+| Key | Layer | Color | Relationship |
+|-----|-------|-------|--------------|
+| `1` | Purple | `#5c45aa` | Top-left shard group (~25% area) |
+| `2` | Gold | `#d3922e` | Exact horizontal mirror of Purple (~25% area) |
+| `3` | Red | `#c03346` | Bottom-left shard group (~25% area) |
+| `4` | Teal | `#238174` | Exact horizontal mirror of Red (~25% area) |
 
-`D5_TRANSFORMS` applies all 10 group elements: rotations at `0°, 72°, 144°, 216°, 288°` and their horizontal mirror reflections. See `src/lib/geometry/domains.ts` and `src/lib/geometry/symmetry.ts`.
+See `src/lib/geometry/domains.ts` and `src/lib/geometry/symmetry.ts`.
 
 ## Export Specifications & Limitations
 
@@ -138,7 +138,7 @@ Connect this repository in the Cloudflare Dashboard with:
 
 ## Keyboard Shortcuts
 
-- `1` / `2` / `3` / `4` — Select Core / Star / Shield / Field
+- `1` / `2` / `3` / `4` — Select Purple / Gold / Red / Teal layer (flashes Upload icon)
 - `U` — Upload image to active section
 - `G` — Toggle symmetry guides (or tile borders in Tiled View)
 - `R` — Reset active section transform

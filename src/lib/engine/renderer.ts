@@ -1,6 +1,11 @@
-import { RENDER_ORDER, type SectionId } from '@/lib/geometry/constants';
-import { FUNDAMENTAL_DOMAINS, createSectionPath2D, type Point2D, type Segment2D } from '@/lib/geometry/domains';
-import { D5_TRANSFORMS, applySymmetryTransform } from '@/lib/geometry/symmetry';
+import { RENDER_ORDER, SECTION_IDS, type SectionId } from '@/lib/geometry/constants';
+import {
+  FUNDAMENTAL_DOMAINS,
+  PENTAGON_OUTER_VERTICES,
+  PENTAGON_Y_CENTER_OFFSET,
+  getSectionPath2D,
+} from '@/lib/geometry/domains';
+import type { Point2D } from '@/lib/geometry/domains';
 import type { ImageTransform, SectionAsset, StudioState, TileLayout, TileSettings } from './types';
 
 export interface RenderOptions {
@@ -12,31 +17,44 @@ export interface RenderOptions {
   highlightActive?: boolean;
   onlySection?: SectionId;
   skipBackground?: boolean;
-  /** Center offset in CSS/pixel coordinates inside the target canvas (used for cropped PSD layer passes). */
+  /** Center offset in CSS/pixel coordinates inside the target canvas. */
   originX?: number;
   originY?: number;
-  /** Scale factor mapping normalized radius 1.0 to canvas pixels. Defaults to min(width, height) / 2. */
+  /** Scale factor mapping normalized pentagon circumradius 1.0 to canvas pixels. */
   scale?: number;
-  /** Tiny outward polygon bleed (in normalized units) to eliminate 0.5px AA seams along mirror axes. */
-  bleedEpsilon?: number;
 }
 
 /**
- * Radial padding factor ensuring all 5 gold petals & 5 red shields (max r = 1.08)
- * sit completely inside the 6 flat hexagon sides (apothem = 0.866 * R) with even teal framing.
+ * Radial padding factor ensuring the entire upright regular pentagon (r = 1.0,
+ * side corners r*cos(12°)=0.978) sits cleanly inside all 6 flat hexagon sides (apothem=0.866*R).
  */
-export const HEX_MOTIF_FIT = 1.28;
+export const HEX_MOTIF_FIT = 1.18;
 
 export const SQRT3 = Math.sqrt(3);
 
+export interface PentagonFrame {
+  originX: number;
+  originY: number;
+  scale: number;
+}
+
+/**
+ * Computes the optical centered frame for the upright regular pentagon inside any canvas.
+ * Shared across viewport canvas rendering, pointer hit-testing, drag math, and high-res export.
+ */
+export function getPentagonFrame(width: number, height: number, fillRatio = 0.44): PentagonFrame {
+  const scale = Math.min(width, height) * fillRatio;
+  return {
+    originX: width / 2,
+    originY: height / 2 + scale * PENTAGON_Y_CENTER_OFFSET,
+    scale,
+  };
+}
+
 export interface TilePlacement {
-  /** Center X coordinate in lattice space. */
   cx: number;
-  /** Center Y coordinate in lattice space. */
   cy: number;
-  /** Outer circumradius (center to vertex) of the hexagon. */
   radius: number;
-  /** Orientation of the hexagon sides. */
   orientation: 'pointy' | 'flat';
   flipX: boolean;
   flipY: boolean;
@@ -75,24 +93,17 @@ function createHexPath2D(radius: number, orientation: 'pointy' | 'flat'): Path2D
   return path;
 }
 
-export function getUniqueGuideSegments(): Segment2D[] {
-  const seen = new Set<string>();
-  const unique: Segment2D[] = [];
-  for (const id of ['purple', 'gold', 'red', 'teal'] as const) {
-    for (const seg of FUNDAMENTAL_DOMAINS[id].guideSegments) {
-      const a = `${seg.a.x.toFixed(5)},${seg.a.y.toFixed(5)}`;
-      const b = `${seg.b.x.toFixed(5)},${seg.b.y.toFixed(5)}`;
-      const key = a < b ? `${a}|${b}` : `${b}|${a}`;
-      if (!seen.has(key)) {
-        seen.add(key);
-        unique.push(seg);
-      }
-    }
+function getOuterPentagonPath2D(): Path2D {
+  const path = new Path2D();
+  path.moveTo(PENTAGON_OUTER_VERTICES[0].x, PENTAGON_OUTER_VERTICES[0].y);
+  for (let i = 1; i < PENTAGON_OUTER_VERTICES.length; i++) {
+    path.lineTo(PENTAGON_OUTER_VERTICES[i].x, PENTAGON_OUTER_VERTICES[i].y);
   }
-  return unique;
+  path.closePath();
+  return path;
 }
 
-const UNIQUE_GUIDE_SEGMENTS = getUniqueGuideSegments();
+const OUTER_PENTAGON_PATH = typeof Path2D !== 'undefined' ? getOuterPentagonPath2D() : null;
 
 function drawCoverImage(
   ctx: CanvasRenderingContext2D | OffscreenCanvasRenderingContext2D,
@@ -117,9 +128,8 @@ function drawCoverImage(
     drawH = drawW / Math.max(1e-6, imgRatio);
   }
 
-  // Slight overfill (1.06x) guarantees edges stay covered during subtle seam bleed.
-  drawW *= 1.06;
-  drawH *= 1.06;
+  drawW *= 1.04;
+  drawH *= 1.04;
 
   ctx.save();
   ctx.translate(cx + transform.offsetX * bounds.width, cy + transform.offsetY * bounds.height);
@@ -132,72 +142,52 @@ function drawCoverImage(
   ctx.restore();
 }
 
-function drawEmptyTint(
-  ctx: CanvasRenderingContext2D | OffscreenCanvasRenderingContext2D,
-  sectionId: SectionId,
-  isActive: boolean,
-): void {
-  const domain = FUNDAMENTAL_DOMAINS[sectionId];
-  const grad = ctx.createRadialGradient(
-    domain.centroid.x,
-    domain.centroid.y,
-    0,
-    domain.centroid.x,
-    domain.centroid.y,
-    Math.max(domain.fitBounds.width, domain.fitBounds.height) * 0.95,
-  );
-  const centerAlpha = isActive ? '52' : '2c';
-  const outerAlpha = isActive ? '24' : '12';
-  grad.addColorStop(0, `${domain.color}${centerAlpha}`);
-  grad.addColorStop(1, `${domain.color}${outerAlpha}`);
-  ctx.fillStyle = grad;
-  ctx.fillRect(-4.5, -4.5, 9, 9);
-}
-
 /**
- * Renders a single section across all 10 D5 symmetry transforms into the current context.
+ * Renders one dynamic multi-polygon layer (purple, gold, red, or teal) using evenodd clipping
+ * so every shattered piece and interior hole matches the reference diagram accurately.
  */
 export function renderSectionPass(
   ctx: CanvasRenderingContext2D | OffscreenCanvasRenderingContext2D,
   options: RenderOptions,
   sectionId: SectionId,
 ): void {
-  const {
-    width,
-    height,
-    state,
-    showEmptyTints = false,
-    highlightActive = false,
-    originX = width / 2,
-    originY = height / 2,
-    scale = Math.min(width, height) / 2,
-    bleedEpsilon = 1.25 / Math.max(1, scale),
-  } = options;
+  const { width, height, state, showEmptyTints = false, highlightActive = false } = options;
+  const defaultFrame = getPentagonFrame(width, height, 0.44);
+  const originX = options.originX ?? defaultFrame.originX;
+  const originY = options.originY ?? defaultFrame.originY;
+  const scale = options.scale ?? defaultFrame.scale;
 
   const section = state.sections[sectionId];
   if (!section.asset && !showEmptyTints) {
     return;
   }
 
-  // Only bleed outward along mirror/under-layer edges; inner top layer stays mathematically crisp.
-  const effectiveBleed = sectionId === 'purple' ? bleedEpsilon * 0.45 : bleedEpsilon;
-  const clipPath = createSectionPath2D(sectionId, effectiveBleed);
+  const domain = FUNDAMENTAL_DOMAINS[sectionId];
+  const clipPath = getSectionPath2D(sectionId);
   const isActive = highlightActive && state.activeSection === sectionId;
 
   ctx.save();
   ctx.translate(originX, originY);
   ctx.scale(scale, scale);
 
-  for (const t of D5_TRANSFORMS) {
-    ctx.save();
-    applySymmetryTransform(ctx, t);
-    ctx.clip(clipPath);
-    if (section.asset) {
-      drawCoverImage(ctx, section.asset, section.transform, sectionId);
-    } else if (showEmptyTints) {
-      drawEmptyTint(ctx, sectionId, isActive);
-    }
-    ctx.restore();
+  if (section.asset) {
+    // Sub-pixel backing fill matching the layer color closes anti-aliasing hairlines along shared edges.
+    ctx.fillStyle = domain.color;
+    ctx.globalAlpha = 0.08;
+    ctx.fill(clipPath, 'evenodd');
+    ctx.globalAlpha = 1;
+
+    ctx.clip(clipPath, 'evenodd');
+    drawCoverImage(ctx, section.asset, section.transform, sectionId);
+  } else if (showEmptyTints) {
+    ctx.fillStyle = domain.color;
+    ctx.globalAlpha = isActive ? 1 : 0.86;
+    ctx.fill(clipPath, 'evenodd');
+    // Subtle matching hairline stroke closes 0.5px AA seams between adjacent empty shards.
+    ctx.strokeStyle = domain.color;
+    ctx.lineWidth = 0.8 / Math.max(1, scale);
+    ctx.lineJoin = 'round';
+    ctx.stroke(clipPath);
   }
 
   ctx.restore();
@@ -207,15 +197,11 @@ export function renderGuidesPass(
   ctx: CanvasRenderingContext2D | OffscreenCanvasRenderingContext2D,
   options: RenderOptions,
 ): void {
-  const {
-    width,
-    height,
-    state,
-    highlightActive = false,
-    originX = width / 2,
-    originY = height / 2,
-    scale = Math.min(width, height) / 2,
-  } = options;
+  const { width, height, state, highlightActive = false } = options;
+  const defaultFrame = getPentagonFrame(width, height, 0.44);
+  const originX = options.originX ?? defaultFrame.originX;
+  const originY = options.originY ?? defaultFrame.originY;
+  const scale = options.scale ?? defaultFrame.scale;
 
   const pxLine = 1 / Math.max(1, scale);
   const isLightBg =
@@ -228,39 +214,26 @@ export function renderGuidesPass(
   ctx.lineCap = 'round';
   ctx.lineJoin = 'round';
 
-  // Draw crisp minimal structural lines across all 10 D5 transforms (deduplicated).
-  ctx.strokeStyle = isLightBg ? 'rgba(15, 23, 42, 0.24)' : 'rgba(255, 255, 255, 0.28)';
-  ctx.lineWidth = pxLine * 1.15;
-
-  for (const t of D5_TRANSFORMS) {
-    ctx.save();
-    applySymmetryTransform(ctx, t);
-    ctx.beginPath();
-    for (const seg of UNIQUE_GUIDE_SEGMENTS) {
-      ctx.moveTo(seg.a.x, seg.a.y);
-      ctx.lineTo(seg.b.x, seg.b.y);
-    }
-    ctx.stroke();
-    ctx.restore();
+  // Crisp subtle white/slate cutlines echoing the original diagram.
+  ctx.strokeStyle = isLightBg ? 'rgba(15, 23, 42, 0.25)' : 'rgba(255, 255, 255, 0.52)';
+  ctx.lineWidth = pxLine * 0.9;
+  for (const id of SECTION_IDS) {
+    ctx.stroke(getSectionPath2D(id));
   }
 
-  // Subtle highlight around the currently active region.
+  // Outer pentagon crisp perimeter stroke.
+  const outer = OUTER_PENTAGON_PATH ?? getOuterPentagonPath2D();
+  ctx.strokeStyle = isLightBg ? 'rgba(15, 23, 42, 0.35)' : 'rgba(255, 255, 255, 0.65)';
+  ctx.lineWidth = pxLine * 1.15;
+  ctx.stroke(outer);
+
+  // Subtle luminous outline around every piece of the selected layer so it reads instantly.
   if (highlightActive) {
     const activeDomain = FUNDAMENTAL_DOMAINS[state.activeSection];
     ctx.strokeStyle = activeDomain.accentLight;
-    ctx.globalAlpha = 0.72;
-    ctx.lineWidth = pxLine * 1.8;
-    for (const t of D5_TRANSFORMS) {
-      ctx.save();
-      applySymmetryTransform(ctx, t);
-      ctx.beginPath();
-      for (const seg of activeDomain.guideSegments) {
-        ctx.moveTo(seg.a.x, seg.a.y);
-        ctx.lineTo(seg.b.x, seg.b.y);
-      }
-      ctx.stroke();
-      ctx.restore();
-    }
+    ctx.globalAlpha = 0.95;
+    ctx.lineWidth = pxLine * 1.9;
+    ctx.stroke(getSectionPath2D(state.activeSection));
   }
 
   ctx.restore();
@@ -372,7 +345,6 @@ export function computeTilePlacements(
       }
     }
   } else {
-    // Flat-top hexagon lattice (columns interlock along vertical sides)
     const minCol = Math.floor((-pad - originX) / dx) - 1;
     const maxCol = Math.ceil((coverW + pad - originX) / dx) + 1;
     const minRow = Math.floor((-pad - originY) / dy) - 2;
@@ -425,7 +397,6 @@ export function stampTiledSurface(
   const clampedGap = Math.max(0, Math.min(0.35, tileSettings.gap));
   const radius = placements[0].radius;
   const orientation = placements[0].orientation;
-  // Tiny outward expand closes 0.5px AA hairline seams when hexagons touch edge-to-edge.
   const clipRadius = clampedGap > 0.001 ? radius : radius + 0.65;
   const clipHexPath = createHexPath2D(clipRadius, orientation);
 

@@ -13,7 +13,6 @@ import {
   computeTilePlacements,
   getHexLatticeMetrics,
   getHexVertices,
-  getUniqueGuideSegments,
 } from '../renderer';
 import { createInitialStudioState, type SectionAsset } from '../types';
 
@@ -191,10 +190,5 @@ describe('hexagonal honeycomb tile placement engine', () => {
     expect(mirror.some((p) => !p.flipX && p.flipY)).toBe(true);
     expect(mirror.some((p) => p.flipX && p.flipY)).toBe(true);
     expect(mirror.some((p) => !p.flipX && !p.flipY)).toBe(true);
-  });
-
-  it('deduplicates shared structural guide segments', () => {
-    const segs = getUniqueGuideSegments();
-    expect(segs.length).toBe(5);
   });
 });
