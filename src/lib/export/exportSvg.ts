@@ -1,18 +1,14 @@
 import { blobToDataUrl, compressBlobForCloud } from '@/lib/engine/imageLoader';
 import { getPentagonFrame, getPentagonLatticeMetrics } from '@/lib/engine/renderer';
 import type { ImageTransform, StudioState, TileSettings } from '@/lib/engine/types';
-import {
-  EXPORT_PDF_PT,
-  RENDER_ORDER,
-  SECTION_IDS,
-  type SectionId,
-} from '@/lib/geometry/constants';
+import { RENDER_ORDER, SECTION_IDS, type SectionId } from '@/lib/geometry/constants';
 import {
   FUNDAMENTAL_DOMAINS,
   PENTAGON_OUTER_VERTICES,
   getSectionSvgPathD,
 } from '@/lib/geometry/domains';
 import { triggerBlobDownload } from './download';
+import { DEFAULT_EXPORT_SPEC, type ResolvedExportSpec } from './options';
 
 export interface SvgSectionPayload {
   dataUrl?: string;
@@ -26,6 +22,8 @@ export interface BuildSvgOptions {
   includeGuides?: boolean;
   sections: Partial<Record<SectionId, SvgSectionPayload>>;
   tile?: TileSettings;
+  widthIn?: number;
+  heightIn?: number;
 }
 
 function escapeXml(value: string): string {
@@ -38,15 +36,20 @@ function escapeXml(value: string): string {
 }
 
 /**
- * Generates an Adobe Illustrator-compatible SVG (11×11 in / 792×792 pt)
+ * Generates an Adobe Illustrator-compatible SVG sized to `widthIn × heightIn`
  * with exact evenodd compound <clipPath> definitions for all 4 pentagon layers.
  * When `tile` is provided, emits a transparent-backed interlocking pentagon vector
  * <pattern> supporting negative gap overlap and rotation.
  */
 export function buildSymmetrySvg(options: BuildSvgOptions): string {
-  const size = EXPORT_PDF_PT; // 792 pt = 11 in
-  const center = size / 2; // 396 pt
-  const frame = getPentagonFrame(size, size, 0.45);
+  const widthIn = options.widthIn ?? DEFAULT_EXPORT_SPEC.widthIn;
+  const heightIn = options.heightIn ?? DEFAULT_EXPORT_SPEC.heightIn;
+  const widthPt = Math.round(widthIn * 72 * 100) / 100;
+  const heightPt = Math.round(heightIn * 72 * 100) / 100;
+  const minPt = Math.min(widthPt, heightPt);
+  const centerX = widthPt / 2;
+  const centerY = heightPt / 2;
+  const frame = getPentagonFrame(widthPt, heightPt, 0.44);
   const scale = frame.scale;
   const originX = frame.originX;
   const originY = frame.originY;
@@ -126,22 +129,20 @@ export function buildSymmetrySvg(options: BuildSvgOptions): string {
 
   if (options.tile) {
     const { radius, dx, dy, invShiftY, isInterlocked, isMirror } = getPentagonLatticeMetrics(
-      size,
+      minPt,
       options.tile,
     );
     const motifScale = radius / scale;
     const patW = isInterlocked ? dx * 2 : dx;
     const patH = dy * 2;
-    const xOffset = center + options.tile.offsetX * dx;
-    const yOffset = center + options.tile.offsetY * dy;
+    const xOffset = centerX + options.tile.offsetX * dx;
+    const yOffset = centerY + options.tile.offsetY * dy;
 
     const patternTransformAttr =
       Math.abs(options.tile.rotationDeg) > 0.001
-        ? ` patternTransform="rotate(${options.tile.rotationDeg.toFixed(2)} ${center} ${center})"`
+        ? ` patternTransform="rotate(${options.tile.rotationDeg.toFixed(2)} ${centerX} ${centerY})"`
         : '';
 
-    // Include every lattice cell whose pentagon circle touches [0, patW] x [0, patH]
-    // so negative-gap overlaps wrap seamlessly across periodic tile edges.
     const minRow = Math.floor((-radius * 1.4) / dy);
     const maxRow = Math.ceil((patH + radius * 1.4) / dy);
     const minCol = Math.floor((-radius * 1.4) / dx);
@@ -168,8 +169,8 @@ export function buildSymmetrySvg(options: BuildSvgOptions): string {
     }
 
     return `<?xml version="1.0" encoding="UTF-8"?>
-<svg xmlns="http://www.w3.org/2000/svg" width="11in" height="11in" viewBox="0 0 ${size} ${size}">
-  <title>Penta Symmetry Studio Pentagon Tiled Pattern (11x11 in)</title>
+<svg xmlns="http://www.w3.org/2000/svg" width="${widthIn}in" height="${heightIn}in" viewBox="0 0 ${widthPt} ${heightPt}">
+  <title>Penta Symmetry Studio Pentagon Tiled Pattern (${widthIn}x${heightIn} in)</title>
   <defs>
 ${clipDefs}${imageDefsBlock}
     <g id="penta-tile-unit">
@@ -183,21 +184,21 @@ ${instances.join('\n')}
     </pattern>
   </defs>
   <g id="layer-tiled" data-name="Pentagon Tiled Pattern">
-    <rect x="0" y="0" width="${size}" height="${size}" fill="${escapeXml(options.backgroundColor)}" />
-    <rect x="0" y="0" width="${size}" height="${size}" fill="url(#penta-tile-pattern)" />
+    <rect x="0" y="0" width="${widthPt}" height="${heightPt}" fill="${escapeXml(options.backgroundColor)}" />
+    <rect x="0" y="0" width="${widthPt}" height="${heightPt}" fill="url(#penta-tile-pattern)" />
   </g>
 </svg>
 `;
   }
 
   return `<?xml version="1.0" encoding="UTF-8"?>
-<svg xmlns="http://www.w3.org/2000/svg" width="11in" height="11in" viewBox="0 0 ${size} ${size}">
-  <title>Penta Symmetry Studio Pattern (11x11 in)</title>
+<svg xmlns="http://www.w3.org/2000/svg" width="${widthIn}in" height="${heightIn}in" viewBox="0 0 ${widthPt} ${heightPt}">
+  <title>Penta Symmetry Studio Pattern (${widthIn}x${heightIn} in)</title>
   <defs>
 ${clipDefs}${imageDefsBlock}
   </defs>
   <g id="layer-background" data-name="Background">
-    <rect x="0" y="0" width="${size}" height="${size}" fill="${escapeXml(options.backgroundColor)}" />
+    <rect x="0" y="0" width="${widthPt}" height="${heightPt}" fill="${escapeXml(options.backgroundColor)}" />
   </g>
 ${layerGroups.join('\n')}${guidesGroup}
 </svg>
@@ -207,6 +208,7 @@ ${layerGroups.join('\n')}${guidesGroup}
 export async function exportSvg(
   state: StudioState,
   onProgress?: (progress: number) => void,
+  spec: ResolvedExportSpec = DEFAULT_EXPORT_SPEC,
 ): Promise<{ filename: string }> {
   const sections: Partial<Record<SectionId, SvgSectionPayload>> = {};
 
@@ -237,13 +239,13 @@ export async function exportSvg(
     includeGuides: state.showGuides,
     sections,
     tile: state.viewMode === 'tile' ? state.tile : undefined,
+    widthIn: spec.widthIn,
+    heightIn: spec.heightIn,
   });
 
   const blob = new Blob([svg], { type: 'image/svg+xml;charset=utf-8' });
-  const filename =
-    state.viewMode === 'tile'
-      ? 'penta-symmetry-tiled-11x11.svg'
-      : 'penta-symmetry-11x11.svg';
+  const suffix = state.viewMode === 'tile' ? '-tiled' : '';
+  const filename = `penta-symmetry${suffix}-${spec.filenameSize}.svg`;
   triggerBlobDownload(blob, filename);
   onProgress?.(1);
   return { filename };

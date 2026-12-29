@@ -131,4 +131,24 @@ describe('SVG export builder', () => {
       }
     }
   });
+
+  it('respects custom portrait and landscape physical dimensions in SVG export', () => {
+    const portrait = buildSymmetrySvg({
+      backgroundColor: '#0a0b0e',
+      includeGuides: false,
+      sections: {},
+      widthIn: 11,
+      heightIn: 14,
+    });
+    expect(portrait).toContain('width="11in" height="14in" viewBox="0 0 792 1008"');
+
+    const landscape = buildSymmetrySvg({
+      backgroundColor: '#0a0b0e',
+      includeGuides: false,
+      sections: {},
+      widthIn: 14,
+      heightIn: 11,
+    });
+    expect(landscape).toContain('width="14in" height="11in" viewBox="0 0 1008 792"');
+  });
 });

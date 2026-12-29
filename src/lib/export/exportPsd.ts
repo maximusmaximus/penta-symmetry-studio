@@ -7,18 +7,23 @@ import {
   yieldToMain,
 } from '@/lib/engine/highResRenderer';
 import type { StudioState } from '@/lib/engine/types';
-import { EXPORT_DPI, EXPORT_PX, RENDER_ORDER } from '@/lib/geometry/constants';
+import { RENDER_ORDER } from '@/lib/geometry/constants';
 import { FUNDAMENTAL_DOMAINS } from '@/lib/geometry/domains';
 import { triggerBlobDownload } from './download';
 import type { ExportResult } from './exportPng';
+import { DEFAULT_EXPORT_SPEC, type ResolvedExportSpec } from './options';
 
-function createSolidBackgroundImageData(hexColor: string, size: number): ImageData {
-  const canvas = createRenderCanvas(size, size);
+function createSolidBackgroundImageData(
+  hexColor: string,
+  width: number,
+  height: number,
+): ImageData {
+  const canvas = createRenderCanvas(width, height);
   try {
     const ctx = getRenderContext(canvas);
     ctx.fillStyle = hexColor;
-    ctx.fillRect(0, 0, size, size);
-    return ctx.getImageData(0, 0, size, size);
+    ctx.fillRect(0, 0, width, height);
+    return ctx.getImageData(0, 0, width, height);
   } finally {
     releaseRenderCanvas(canvas);
   }
@@ -27,36 +32,47 @@ function createSolidBackgroundImageData(hexColor: string, size: number): ImageDa
 export async function exportPsd(
   state: StudioState,
   onProgress?: (progress: number) => void,
+  spec: ResolvedExportSpec = DEFAULT_EXPORT_SPEC,
 ): Promise<ExportResult> {
   const { writePsd } = await import('ag-psd');
   type PsdDoc = Parameters<typeof writePsd>[0];
   type PsdLayer = NonNullable<PsdDoc['children']>[number];
 
-  // Check navigator.deviceMemory hint to reduce OOM risk on constrained devices.
+  // Respect device memory hint and cap peak pixel area for reliable browser PSD writing.
   const deviceMem = (navigator as Navigator & { deviceMemory?: number }).deviceMemory;
-  const candidateSizes = deviceMem !== undefined && deviceMem <= 4 ? [2750, 2200] : [EXPORT_PX, 2750, 2200];
+  const maxDim = Math.max(spec.widthPx, spec.heightPx);
+  const area = spec.widthPx * spec.heightPx;
+  const capScale = Math.min(
+    1,
+    maxDim > 5200 ? 5200 / maxDim : 1,
+    area > 20_000_000 ? Math.sqrt(20_000_000 / area) : 1,
+  );
+  const scaleList =
+    deviceMem !== undefined && deviceMem <= 4
+      ? [capScale * 0.72, capScale * 0.52]
+      : [capScale, capScale * 0.72, capScale * 0.52];
 
   let lastError: unknown;
-  for (let i = 0; i < candidateSizes.length; i++) {
-    const size = candidateSizes[i];
+  for (let i = 0; i < scaleList.length; i++) {
+    const factor = scaleList[i];
+    const width = Math.max(256, Math.round(spec.widthPx * factor));
+    const height = Math.max(256, Math.round(spec.heightPx * factor));
     try {
-      const effectiveDpi = Math.round((size / EXPORT_PX) * EXPORT_DPI);
+      const effectiveDpi = Math.max(1, Math.round(width / spec.widthIn));
       const layers: PsdLayer[] = [];
 
-      // Solid background layer
       layers.push({
         name: 'Background',
         left: 0,
         top: 0,
-        imageData: createSolidBackgroundImageData(state.backgroundColor, size),
+        imageData: createSolidBackgroundImageData(state.backgroundColor, width, height),
       });
       onProgress?.(0.15);
       await yieldToMain();
 
-      // Sequential per-section masked layers with tight bounding boxes to minimize peak RAM.
       for (let s = 0; s < RENDER_ORDER.length; s++) {
         const id = RENDER_ORDER[s];
-        const tight = renderSectionLayerImageData(state, id, size);
+        const tight = renderSectionLayerImageData(state, id, width, height);
         if (tight) {
           layers.push({
             name: FUNDAMENTAL_DOMAINS[id].psdName,
@@ -69,16 +85,16 @@ export async function exportPsd(
         await yieldToMain();
       }
 
-      // Composite preview image for OS thumbnails / viewers.
       const composite = await renderHighResComposite(state, {
-        size,
+        widthPx: width,
+        heightPx: height,
         transparent: false,
         includeGuides: false,
       });
       let compositeImageData: ImageData;
       try {
         const ctx = getRenderContext(composite.canvas);
-        compositeImageData = ctx.getImageData(0, 0, size, size);
+        compositeImageData = ctx.getImageData(0, 0, width, height);
       } finally {
         releaseRenderCanvas(composite.canvas);
       }
@@ -86,8 +102,8 @@ export async function exportPsd(
       await yieldToMain();
 
       const psd: PsdDoc = {
-        width: size,
-        height: size,
+        width,
+        height,
         channels: 3,
         bitsPerChannel: 8,
         imageData: compositeImageData,
@@ -106,17 +122,17 @@ export async function exportPsd(
 
       const arrayBuffer = writePsd(psd, { generateThumbnail: false });
       const blob = new Blob([arrayBuffer], { type: 'image/vnd.adobe.photoshop' });
-      const fallbackUsed = size !== EXPORT_PX;
+      const fallbackUsed = width < spec.widthPx || height < spec.heightPx;
       const suffix = state.viewMode === 'tile' ? '-tiled' : '';
-      const filename = fallbackUsed
-        ? `penta-symmetry${suffix}-11x11-${effectiveDpi}dpi.psd`
-        : `penta-symmetry${suffix}-11x11-350dpi.psd`;
+      const filename = `penta-symmetry${suffix}-${spec.filenameSize}-${effectiveDpi}dpi.psd`;
 
       triggerBlobDownload(blob, filename);
       onProgress?.(1);
 
       return {
-        actualSize: size,
+        actualWidth: width,
+        actualHeight: height,
+        effectiveDpi,
         fallbackUsed,
         filename,
       };

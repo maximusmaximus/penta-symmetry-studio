@@ -4,17 +4,19 @@ import {
   renderHighResComposite,
 } from '@/lib/engine/highResRenderer';
 import type { StudioState } from '@/lib/engine/types';
-import { EXPORT_DPI, EXPORT_PX } from '@/lib/geometry/constants';
 import { triggerBlobDownload } from './download';
 import type { ExportResult } from './exportPng';
 import { injectJpegDpi } from './jpgDpi';
+import { DEFAULT_EXPORT_SPEC, type ResolvedExportSpec } from './options';
 
 export async function exportJpg(
   state: StudioState,
   onProgress?: (progress: number) => void,
+  spec: ResolvedExportSpec = DEFAULT_EXPORT_SPEC,
 ): Promise<ExportResult> {
   const result = await renderHighResComposite(state, {
-    size: EXPORT_PX,
+    widthPx: spec.widthPx,
+    heightPx: spec.heightPx,
     transparent: false,
     includeGuides: false,
     onProgress,
@@ -27,7 +29,7 @@ export async function exportJpg(
     releaseRenderCanvas(result.canvas);
   }
 
-  const effectiveDpi = Math.round((result.actualSize / EXPORT_PX) * EXPORT_DPI);
+  const effectiveDpi = Math.max(1, Math.round(result.actualWidth / spec.widthIn));
   const bytes = new Uint8Array(await rawBlob.arrayBuffer());
   const withDpi = injectJpegDpi(bytes, effectiveDpi);
   const dpiBuffer = withDpi.buffer.slice(
@@ -37,14 +39,14 @@ export async function exportJpg(
   const finalBlob = new Blob([dpiBuffer], { type: 'image/jpeg' });
 
   const suffix = state.viewMode === 'tile' ? '-tiled' : '';
-  const filename = result.fallbackUsed
-    ? `penta-symmetry${suffix}-11x11-${effectiveDpi}dpi.jpg`
-    : `penta-symmetry${suffix}-11x11-350dpi.jpg`;
+  const filename = `penta-symmetry${suffix}-${spec.filenameSize}-${effectiveDpi}dpi.jpg`;
   triggerBlobDownload(finalBlob, filename);
   onProgress?.(1);
 
   return {
-    actualSize: result.actualSize,
+    actualWidth: result.actualWidth,
+    actualHeight: result.actualHeight,
+    effectiveDpi,
     fallbackUsed: result.fallbackUsed,
     filename,
   };

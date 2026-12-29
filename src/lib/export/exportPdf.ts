@@ -4,18 +4,20 @@ import {
   renderHighResComposite,
 } from '@/lib/engine/highResRenderer';
 import type { StudioState } from '@/lib/engine/types';
-import { EXPORT_DPI, EXPORT_PDF_PT, EXPORT_PX } from '@/lib/geometry/constants';
 import { triggerBlobDownload } from './download';
 import type { ExportResult } from './exportPng';
+import { DEFAULT_EXPORT_SPEC, type ResolvedExportSpec } from './options';
 
 export async function exportPdf(
   state: StudioState,
   onProgress?: (progress: number) => void,
+  spec: ResolvedExportSpec = DEFAULT_EXPORT_SPEC,
 ): Promise<ExportResult> {
   const [{ PDFDocument }, render] = await Promise.all([
     import('pdf-lib'),
     renderHighResComposite(state, {
-      size: EXPORT_PX,
+      widthPx: spec.widthPx,
+      heightPx: spec.heightPx,
       transparent: false,
       includeGuides: false,
       onProgress,
@@ -31,19 +33,19 @@ export async function exportPdf(
   }
 
   const pdfDoc = await PDFDocument.create();
-  const effectiveDpi = Math.round((render.actualSize / EXPORT_PX) * EXPORT_DPI);
-  pdfDoc.setTitle('Penta Symmetry Studio Pattern (11x11 in)');
+  const effectiveDpi = Math.max(1, Math.round(render.actualWidth / spec.widthIn));
+  pdfDoc.setTitle(`Penta Symmetry Studio Pattern (${spec.sizeLabel})`);
   pdfDoc.setCreator('Penta Symmetry Studio');
   pdfDoc.setProducer('pdf-lib');
-  pdfDoc.setSubject(`11x11 inch pentagonal symmetry artwork at ${effectiveDpi} DPI`);
+  pdfDoc.setSubject(`${spec.widthIn}x${spec.heightIn} inch pentagonal symmetry artwork at ${effectiveDpi} DPI`);
 
-  const page = pdfDoc.addPage([EXPORT_PDF_PT, EXPORT_PDF_PT]);
+  const page = pdfDoc.addPage([spec.widthPt, spec.heightPt]);
   const embedded = await pdfDoc.embedJpg(jpegBytes);
   page.drawImage(embedded, {
     x: 0,
     y: 0,
-    width: EXPORT_PDF_PT,
-    height: EXPORT_PDF_PT,
+    width: spec.widthPt,
+    height: spec.heightPt,
   });
 
   const pdfBytes = await pdfDoc.save();
@@ -53,15 +55,15 @@ export async function exportPdf(
   ) as ArrayBuffer;
   const pdfBlob = new Blob([pdfBuffer], { type: 'application/pdf' });
   const suffix = state.viewMode === 'tile' ? '-tiled' : '';
-  const filename = render.fallbackUsed
-    ? `penta-symmetry${suffix}-11x11-${effectiveDpi}dpi.pdf`
-    : `penta-symmetry${suffix}-11x11-350dpi.pdf`;
+  const filename = `penta-symmetry${suffix}-${spec.filenameSize}-${effectiveDpi}dpi.pdf`;
 
   triggerBlobDownload(pdfBlob, filename);
   onProgress?.(1);
 
   return {
-    actualSize: render.actualSize,
+    actualWidth: render.actualWidth,
+    actualHeight: render.actualHeight,
+    effectiveDpi,
     fallbackUsed: render.fallbackUsed,
     filename,
   };

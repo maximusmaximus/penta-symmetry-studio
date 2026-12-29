@@ -12,7 +12,8 @@ export type RenderSurface = OffscreenCanvas | HTMLCanvasElement;
 
 export interface HighResCompositeResult {
   canvas: RenderSurface;
-  actualSize: number;
+  actualWidth: number;
+  actualHeight: number;
   fallbackUsed: boolean;
 }
 
@@ -23,6 +24,9 @@ export interface TightLayerResult {
   width: number;
   height: number;
 }
+
+const MAX_CANVAS_DIM = 6000;
+const MAX_CANVAS_AREA = 26_000_000;
 
 export function createRenderCanvas(width: number, height: number): RenderSurface {
   if (typeof OffscreenCanvas !== 'undefined') {
@@ -70,9 +74,41 @@ export function yieldToMain(): Promise<void> {
   return new Promise((resolve) => setTimeout(resolve, 0));
 }
 
+function buildCandidateDimensions(
+  requestedW: number,
+  requestedH: number,
+): { width: number; height: number; scaledDown: boolean }[] {
+  const maxDim = Math.max(requestedW, requestedH);
+  const area = requestedW * requestedH;
+  const dimCapScale = maxDim > MAX_CANVAS_DIM ? MAX_CANVAS_DIM / maxDim : 1;
+  const areaCapScale = area > MAX_CANVAS_AREA ? Math.sqrt(MAX_CANVAS_AREA / area) : 1;
+  const baseScale = Math.min(1, dimCapScale, areaCapScale);
+
+  const scales = [baseScale, baseScale * 0.72, baseScale * 0.52];
+  const seen = new Set<string>();
+  const candidates: { width: number; height: number; scaledDown: boolean }[] = [];
+
+  for (let i = 0; i < scales.length; i++) {
+    const s = scales[i];
+    const width = Math.max(256, Math.round(requestedW * s));
+    const height = Math.max(256, Math.round(requestedH * s));
+    const key = `${width}x${height}`;
+    if (seen.has(key)) continue;
+    seen.add(key);
+    candidates.push({
+      width,
+      height,
+      scaledDown: width < requestedW || height < requestedH,
+    });
+  }
+
+  return candidates;
+}
+
 async function renderSingleTileSurface(
   state: StudioState,
-  size: number,
+  width: number,
+  height: number,
   options: {
     transparent?: boolean;
     includeGuides?: boolean;
@@ -82,30 +118,30 @@ async function renderSingleTileSurface(
     progressCap?: number;
   },
 ): Promise<RenderSurface> {
-  const canvas = createRenderCanvas(size, size);
+  const canvas = createRenderCanvas(width, height);
   try {
     const ctx = getRenderContext(canvas);
     ctx.imageSmoothingEnabled = true;
     ctx.imageSmoothingQuality = 'high';
 
     if (options.transparent) {
-      ctx.clearRect(0, 0, size, size);
+      ctx.clearRect(0, 0, width, height);
     } else {
       ctx.fillStyle = state.backgroundColor;
-      ctx.fillRect(0, 0, size, size);
+      ctx.fillRect(0, 0, width, height);
     }
 
     const frame = options.centeredUnitCircle
       ? {
-          originX: size / 2,
-          originY: size / 2,
-          scale: size / 2,
+          originX: width / 2,
+          originY: height / 2,
+          scale: Math.min(width, height) / 2,
         }
-      : getPentagonFrame(size, size, 0.45);
+      : getPentagonFrame(width, height, 0.44);
 
     const baseOptions = {
-      width: size,
-      height: size,
+      width,
+      height,
       state,
       showEmptyTints: false,
       highlightActive: false,
@@ -141,22 +177,29 @@ export async function renderHighResComposite(
   state: StudioState,
   options: {
     size?: number;
+    widthPx?: number;
+    heightPx?: number;
     transparent?: boolean;
     includeGuides?: boolean;
     onProgress?: (progress: number) => void;
   } = {},
 ): Promise<HighResCompositeResult> {
-  const requestedSize = options.size ?? EXPORT_PX;
-  const candidateSizes = requestedSize > 2750 ? [requestedSize, 2750, 2200] : [requestedSize];
+  const requestedW = options.widthPx ?? options.size ?? EXPORT_PX;
+  const requestedH = options.heightPx ?? options.size ?? EXPORT_PX;
+  const candidates = buildCandidateDimensions(requestedW, requestedH);
 
   let lastError: unknown;
-  for (let i = 0; i < candidateSizes.length; i++) {
-    const size = candidateSizes[i];
+  for (let i = 0; i < candidates.length; i++) {
+    const { width, height, scaledDown } = candidates[i];
     let canvas: RenderSurface | null = null;
     try {
       if (state.viewMode === 'tile') {
-        const tilePx = Math.min(size, Math.max(768, Math.ceil(size * state.tile.scale * 1.25)));
-        const tileCanvas = await renderSingleTileSurface(state, tilePx, {
+        const minDim = Math.min(width, height);
+        const tilePx = Math.min(
+          Math.max(width, height, 768),
+          Math.max(768, Math.ceil(minDim * state.tile.scale * 1.25)),
+        );
+        const tileCanvas = await renderSingleTileSurface(state, tilePx, tilePx, {
           // Transparent outside the pentagon so negative-gap overlaps layer cleanly.
           transparent: true,
           includeGuides: options.includeGuides,
@@ -165,11 +208,11 @@ export async function renderHighResComposite(
           progressCap: 0.72,
         });
         try {
-          canvas = createRenderCanvas(size, size);
+          canvas = createRenderCanvas(width, height);
           const ctx = getRenderContext(canvas);
           ctx.imageSmoothingEnabled = true;
           ctx.imageSmoothingQuality = 'high';
-          stampTiledSurface(ctx, tileCanvas, size, size, state.tile, {
+          stampTiledSurface(ctx, tileCanvas, width, height, state.tile, {
             backgroundColor: options.transparent ? undefined : state.backgroundColor,
             showTileBorders: false,
           });
@@ -179,12 +222,13 @@ export async function renderHighResComposite(
         options.onProgress?.(0.92);
         return {
           canvas,
-          actualSize: size,
-          fallbackUsed: i > 0,
+          actualWidth: width,
+          actualHeight: height,
+          fallbackUsed: scaledDown,
         };
       }
 
-      canvas = await renderSingleTileSurface(state, size, {
+      canvas = await renderSingleTileSurface(state, width, height, {
         transparent: options.transparent,
         includeGuides: options.includeGuides,
         onProgress: options.onProgress,
@@ -193,8 +237,9 @@ export async function renderHighResComposite(
       options.onProgress?.(0.92);
       return {
         canvas,
-        actualSize: size,
-        fallbackUsed: i > 0,
+        actualWidth: width,
+        actualHeight: height,
+        fallbackUsed: scaledDown,
       };
     } catch (err) {
       lastError = err;
@@ -212,16 +257,21 @@ export async function renderHighResComposite(
 export function renderSectionLayerImageData(
   state: StudioState,
   sectionId: SectionId,
-  canvasSize: number,
+  canvasWidth: number,
+  canvasHeight = canvasWidth,
 ): TightLayerResult | null {
   if (!state.sections[sectionId].asset) {
     return null;
   }
 
   if (state.viewMode === 'tile') {
-    const tilePx = Math.min(canvasSize, Math.max(512, Math.ceil(canvasSize * state.tile.scale * 1.2)));
+    const minDim = Math.min(canvasWidth, canvasHeight);
+    const tilePx = Math.min(
+      Math.max(canvasWidth, canvasHeight, 512),
+      Math.max(512, Math.ceil(minDim * state.tile.scale * 1.2)),
+    );
     const tileCanvas = createRenderCanvas(tilePx, tilePx);
-    const outCanvas = createRenderCanvas(canvasSize, canvasSize);
+    const outCanvas = createRenderCanvas(canvasWidth, canvasHeight);
     try {
       const tileCtx = getRenderContext(tileCanvas);
       tileCtx.imageSmoothingEnabled = true;
@@ -246,18 +296,18 @@ export function renderSectionLayerImageData(
       const outCtx = getRenderContext(outCanvas);
       outCtx.imageSmoothingEnabled = true;
       outCtx.imageSmoothingQuality = 'high';
-      stampTiledSurface(outCtx, tileCanvas, canvasSize, canvasSize, state.tile, {
+      stampTiledSurface(outCtx, tileCanvas, canvasWidth, canvasHeight, state.tile, {
         showTileBorders: false,
       });
-      const imageData = outCtx.getImageData(0, 0, canvasSize, canvasSize);
-      return { imageData, left: 0, top: 0, width: canvasSize, height: canvasSize };
+      const imageData = outCtx.getImageData(0, 0, canvasWidth, canvasHeight);
+      return { imageData, left: 0, top: 0, width: canvasWidth, height: canvasHeight };
     } finally {
       releaseRenderCanvas(tileCanvas);
       releaseRenderCanvas(outCanvas);
     }
   }
 
-  const frame = getPentagonFrame(canvasSize, canvasSize, 0.45);
+  const frame = getPentagonFrame(canvasWidth, canvasHeight, 0.44);
   const scale = frame.scale;
   const radius = getSectionMaxRadius(sectionId);
   const centerX = frame.originX;
@@ -265,8 +315,8 @@ export function renderSectionLayerImageData(
 
   const left = Math.max(0, Math.floor(centerX - radius * scale) - 4);
   const top = Math.max(0, Math.floor(centerY - radius * scale) - 4);
-  const right = Math.min(canvasSize, Math.ceil(centerX + radius * scale) + 4);
-  const bottom = Math.min(canvasSize, Math.ceil(centerY + radius * scale) + 4);
+  const right = Math.min(canvasWidth, Math.ceil(centerX + radius * scale) + 4);
+  const bottom = Math.min(canvasHeight, Math.ceil(centerY + radius * scale) + 4);
 
   const width = Math.max(1, right - left);
   const height = Math.max(1, bottom - top);
@@ -303,7 +353,8 @@ export function renderSectionLayerImageData(
 
 export async function renderPreviewBlob(state: StudioState, size = 768): Promise<Blob> {
   const result = await renderHighResComposite(state, {
-    size,
+    widthPx: size,
+    heightPx: size,
     transparent: false,
     includeGuides: false,
   });

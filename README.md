@@ -12,7 +12,7 @@ Default print export is locked to **11 × 11 inches at 350 DPI** (`3850 × 3850 
 - **Large Undo / Redo & click-off dismissal**: Prominent left/right Undo & Redo controls across both views (with `Ctrl/Cmd+Z` and `Ctrl/Cmd+Shift+Z`), gesture-level history coalescing, and click-anywhere-outside dismissal for every popover and modal.
 - **Interlocking Pentagon Tiling (`✓` / `Single | Tile`)**: Switch anytime to Tiled View where your exact pentagon tiles in **Interlock** (alternating upright/inverted along flush parallel edges), **Upright**, or **Mirror** repeat — with adjustable scale (`15%–100%`), **Gap / Overlap** (`-50%` overlap to `+50%` spacing), and **rotation** (`-180°–180°`).
 - **Real-time responsive canvas**: Full-bleed `h-dvh` HTML Canvas with `ResizeObserver`, `devicePixelRatio` crispness (capped at 3×), seamless anti-aliasing bleed compensation, drag-to-pan, scroll/pinch-to-zoom, and drag-and-drop image upload directly onto any region.
-- **Client-side print export pipeline**:
+- **Client-side print export pipeline** (with **Square / Portrait / Landscape** orientation, presets `11×11"`, `8×10"`, `11×14"`, `16×20"`, `18×24"`, **Custom W×H"**, and **150 / 300 / 350 DPI**):
   - **PDF** (`pdf-lib`): 792 × 792 pt square page embedding a 3850 × 3850 px JPEG (`q=0.92`) at true 350 DPI.
   - **JPG**: High-resolution 3850 × 3850 px JPEG (`q=0.95`) with JFIF `APP0` **350 DPI** metadata stamped in.
   - **PNG**: 3850 × 3850 px lossless PNG with an injected `pHYs` chunk (`13780` px/m = **350 DPI**).

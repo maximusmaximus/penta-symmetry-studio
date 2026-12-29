@@ -31,6 +31,11 @@ import { exportPng } from '@/lib/export/exportPng';
 import { exportPsd } from '@/lib/export/exportPsd';
 import { exportSvg } from '@/lib/export/exportSvg';
 import {
+  DEFAULT_EXPORT_SETTINGS,
+  resolveExportSpec,
+  type ExportSettings,
+} from '@/lib/export/options';
+import {
   deleteDesign,
   fetchPublicGallery,
   fetchUserDesigns,
@@ -64,6 +69,7 @@ export function StudioShell() {
   historyRef.current = history;
 
   const [openPanel, setOpenPanel] = useState<'adjust' | 'export' | null>(null);
+  const [exportSettings, setExportSettings] = useState<ExportSettings>(DEFAULT_EXPORT_SETTINGS);
   const [exporting, setExporting] = useState<ExportFormat | null>(null);
   const [exportProgress, setExportProgress] = useState(0);
 
@@ -258,40 +264,25 @@ export function StudioShell() {
     async (format: ExportFormat) => {
       setExporting(format);
       setExportProgress(0.05);
+      const spec = resolveExportSpec(exportSettings);
       const isTiled = stateRef.current.viewMode === 'tile';
       const labelSuffix = isTiled ? ' (tiled)' : '';
       try {
         if (format === 'pdf') {
-          const res = await exportPdf(stateRef.current, setExportProgress);
-          notify(
-            res.fallbackUsed
-              ? `PDF saved${labelSuffix} · ${res.actualSize}px`
-              : `PDF saved${labelSuffix} · 350 DPI`,
-          );
+          const res = await exportPdf(stateRef.current, setExportProgress, spec);
+          notify(`PDF saved${labelSuffix} · ${res.actualWidth}×${res.actualHeight}`);
         } else if (format === 'jpg') {
-          const res = await exportJpg(stateRef.current, setExportProgress);
-          notify(
-            res.fallbackUsed
-              ? `JPG saved${labelSuffix} · ${res.actualSize}px`
-              : `JPG saved${labelSuffix} · 350 DPI`,
-          );
+          const res = await exportJpg(stateRef.current, setExportProgress, spec);
+          notify(`JPG saved${labelSuffix} · ${res.actualWidth}×${res.actualHeight}`);
         } else if (format === 'psd') {
-          const res = await exportPsd(stateRef.current, setExportProgress);
-          notify(
-            res.fallbackUsed
-              ? `PSD saved${labelSuffix} · ${res.actualSize}px`
-              : `PSD saved${labelSuffix} · 350 DPI`,
-          );
+          const res = await exportPsd(stateRef.current, setExportProgress, spec);
+          notify(`PSD saved${labelSuffix} · ${res.actualWidth}×${res.actualHeight}`);
         } else if (format === 'svg') {
-          await exportSvg(stateRef.current, setExportProgress);
-          notify(`SVG saved${labelSuffix} · 11×11"`);
+          await exportSvg(stateRef.current, setExportProgress, spec);
+          notify(`SVG saved${labelSuffix} · ${spec.sizeLabel}`);
         } else {
-          const res = await exportPng(stateRef.current, setExportProgress);
-          notify(
-            res.fallbackUsed
-              ? `PNG saved${labelSuffix} · ${res.actualSize}px`
-              : `PNG saved${labelSuffix} · 350 DPI`,
-          );
+          const res = await exportPng(stateRef.current, setExportProgress, spec);
+          notify(`PNG saved${labelSuffix} · ${res.actualWidth}×${res.actualHeight}`);
         }
         setOpenPanel(null);
       } catch (err) {
@@ -301,7 +292,7 @@ export function StudioShell() {
         setExportProgress(0);
       }
     },
-    [notify],
+    [exportSettings, notify],
   );
 
   const handleOpenSave = useCallback(async () => {
@@ -591,8 +582,10 @@ export function StudioShell() {
         {openPanel === 'export' && (
           <ExportMenu
             tiled={state.viewMode === 'tile'}
+            settings={exportSettings}
             exporting={exporting}
             progress={exportProgress}
+            onChangeSettings={setExportSettings}
             onExport={(fmt) => void handleExport(fmt)}
           />
         )}
