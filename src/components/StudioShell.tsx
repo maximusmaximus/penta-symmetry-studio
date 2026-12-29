@@ -52,6 +52,7 @@ import { StudioCanvas } from './StudioCanvas';
 import { TileControls } from './TileControls';
 import { TransformPopover } from './TransformPopover';
 import { UndoRedoControls } from './UndoRedoControls';
+import { ViewModeToggle } from './ViewModeToggle';
 
 export function StudioShell() {
   const { user, firebaseReady, signIn } = useAuth();
@@ -388,6 +389,23 @@ export function StudioShell() {
     [notify, user?.uid],
   );
 
+  const handleGallerySignIn = useCallback(async () => {
+    if (!firebaseReady) {
+      notify('Sign in is coming soon — designs save right in your browser.');
+      return;
+    }
+    const nextUser = await signIn();
+    if (nextUser) {
+      setGalleryLoading(true);
+      try {
+        const list = await fetchUserDesigns(nextUser.uid);
+        setGalleryItems(list);
+      } finally {
+        setGalleryLoading(false);
+      }
+    }
+  }, [firebaseReady, notify, signIn]);
+
   const handleOpenGallery = useCallback(() => {
     setOpenPanel(null);
     setGalleryOpen(true);
@@ -626,6 +644,14 @@ export function StudioShell() {
       />
 
       <div ref={toolbarWrapRef}>
+        <ViewModeToggle
+          viewMode={state.viewMode}
+          onChangeMode={(mode) => {
+            if (mode === 'tile') handleEnterTileView();
+            else handleExitTileView();
+          }}
+        />
+
         <FloatingToolbar
           viewMode={state.viewMode}
           activeSection={state.activeSection}
@@ -637,7 +663,6 @@ export function StudioShell() {
           onUploadClick={() => fileInputRef.current?.click()}
           onToggleAdjust={() => setOpenPanel((p) => (p === 'adjust' ? null : 'adjust'))}
           onToggleGuides={() => setState((prev) => ({ ...prev, showGuides: !prev.showGuides }))}
-          onDemoArt={() => void handleDemoArt()}
           onEnterTileView={handleEnterTileView}
           onExitTileView={handleExitTileView}
           onChangeTileLayout={handleChangeTileLayout}
@@ -664,6 +689,7 @@ export function StudioShell() {
           loading={galleryLoading}
           currentUserId={user?.uid ?? null}
           onChangeTab={handleChangeGalleryTab}
+          onSignIn={() => void handleGallerySignIn()}
           onLoad={(design) => void handleLoadDesign(design)}
           onDelete={(design) => void handleDeleteDesign(design)}
           onClose={() => setGalleryOpen(false)}

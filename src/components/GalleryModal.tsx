@@ -1,7 +1,7 @@
 'use client';
 
 import { useEffect, useState } from 'react';
-import { Globe, Trash2, User, X } from 'lucide-react';
+import { Globe, LogIn, Trash2, User, X } from 'lucide-react';
 import type { DesignRecord } from '@/lib/firebase/gallery';
 import { InfoPopover } from './InfoPopover';
 
@@ -11,6 +11,7 @@ interface GalleryModalProps {
   loading: boolean;
   currentUserId: string | null;
   onChangeTab: (tab: 'community' | 'mine') => void;
+  onSignIn: () => void;
   onLoad: (design: DesignRecord) => void;
   onDelete: (design: DesignRecord) => void;
   onClose: () => void;
@@ -22,6 +23,7 @@ export function GalleryModal({
   loading,
   currentUserId,
   onChangeTab,
+  onSignIn,
   onLoad,
   onDelete,
   onClose,
@@ -108,8 +110,26 @@ export function GalleryModal({
               ))}
             </div>
           ) : items.length === 0 ? (
-            <div className="flex h-40 items-center justify-center text-xs text-zinc-500">
-              {tab === 'mine' ? 'No saved patterns yet' : 'Empty'}
+            <div className="flex min-h-[12rem] flex-col items-center justify-center gap-3 px-4 py-8 text-center">
+              {tab === 'mine' && !currentUserId ? (
+                <>
+                  <p className="max-w-xs text-xs text-zinc-300">
+                    Sign in to save or view your saved art.
+                  </p>
+                  <button
+                    type="button"
+                    onClick={onSignIn}
+                    className="flex items-center gap-2 rounded-full bg-white px-4 py-2 text-xs font-medium text-zinc-950 transition hover:bg-zinc-200 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-purple-400"
+                  >
+                    <LogIn className="h-3.5 w-3.5" aria-hidden="true" />
+                    <span>Sign in</span>
+                  </button>
+                </>
+              ) : (
+                <div className="text-xs text-zinc-500">
+                  {tab === 'mine' ? 'No saved art yet.' : 'Empty'}
+                </div>
+              )}
             </div>
           ) : (
             <div className="grid grid-cols-2 gap-3 sm:grid-cols-3 md:grid-cols-4">

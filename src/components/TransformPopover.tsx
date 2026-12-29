@@ -37,7 +37,7 @@ export function TransformPopover({
     <div
       role="dialog"
       aria-label={`${domain.label} adjust`}
-      className="fixed bottom-20 left-1/2 z-30 w-[calc(100vw-2rem)] max-w-xs -translate-x-1/2 rounded-2xl border border-white/15 bg-zinc-950/90 p-3.5 text-zinc-100 shadow-2xl backdrop-blur-xl sm:bottom-24"
+      className="fixed bottom-[7rem] left-1/2 z-30 w-[calc(100vw-2rem)] max-w-xs -translate-x-1/2 rounded-2xl border border-white/15 bg-zinc-950/90 p-3.5 text-zinc-100 shadow-2xl backdrop-blur-xl sm:bottom-[8rem]"
     >
       <div className="mb-3 flex items-center justify-between">
         <div className="flex items-center gap-2">

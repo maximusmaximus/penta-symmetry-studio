@@ -11,7 +11,6 @@ import {
   Pencil,
   Rows2,
   SlidersHorizontal,
-  Sparkles,
   Upload,
 } from 'lucide-react';
 import type { TileLayout, ViewMode } from '@/lib/engine/types';
@@ -30,7 +29,6 @@ interface FloatingToolbarProps {
   onUploadClick: () => void;
   onToggleAdjust: () => void;
   onToggleGuides: () => void;
-  onDemoArt: () => void;
   onEnterTileView: () => void;
   onExitTileView: () => void;
   onChangeTileLayout: (layout: TileLayout) => void;
@@ -56,7 +54,6 @@ export function FloatingToolbar({
   onUploadClick,
   onToggleAdjust,
   onToggleGuides,
-  onDemoArt,
   onEnterTileView,
   onExitTileView,
   onChangeTileLayout,
@@ -149,16 +146,6 @@ export function FloatingToolbar({
             }`}
           >
             <Hexagon className="h-4 w-4" aria-hidden="true" />
-          </button>
-
-          <button
-            type="button"
-            onClick={onDemoArt}
-            aria-label="Load preset art"
-            title="Preset"
-            className="flex h-8 w-8 shrink-0 items-center justify-center rounded-full text-zinc-200 transition hover:bg-white/10 hover:text-amber-300 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-purple-400 sm:h-9 sm:w-9"
-          >
-            <Sparkles className="h-4 w-4" aria-hidden="true" />
           </button>
 
           <span className="mx-0.5 h-5 w-px shrink-0 bg-white/15" aria-hidden="true" />

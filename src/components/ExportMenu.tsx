@@ -31,7 +31,7 @@ export function ExportMenu({ tiled, exporting, progress, onExport }: ExportMenuP
     <div
       role="menu"
       aria-label="Export options"
-      className="fixed bottom-20 left-1/2 z-30 w-[calc(100vw-2rem)] max-w-xs -translate-x-1/2 rounded-2xl border border-white/15 bg-zinc-950/90 p-3 text-zinc-100 shadow-2xl backdrop-blur-xl sm:bottom-24"
+      className="fixed bottom-[7rem] left-1/2 z-30 w-[calc(100vw-2rem)] max-w-xs -translate-x-1/2 rounded-2xl border border-white/15 bg-zinc-950/90 p-3 text-zinc-100 shadow-2xl backdrop-blur-xl sm:bottom-[8rem]"
     >
       <div className="mb-2.5 flex items-center justify-between px-1">
         <span className="text-xs font-medium tracking-wide text-white">
