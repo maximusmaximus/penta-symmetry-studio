@@ -385,10 +385,35 @@ export function StudioShell() {
       const authorAvatarUrl = activeUser ? profile?.avatarUrl ?? null : null;
       setSaving(true);
       try {
+        let singlePreviewBlob: Blob | null = null;
+        let fullPatternBlob: Blob = savePreviewBlob;
+        if (stateRef.current.viewMode === 'tile') {
+          try {
+            singlePreviewBlob = await renderPreviewBlob(
+              { ...stateRef.current, viewMode: 'compose', showGuides: false },
+              512,
+            );
+          } catch {
+            // Non-fatal: Profile modal can lazily render the initial shape if needed.
+          }
+        } else {
+          // Render the tiled full pattern so share card backgrounds always showcase the full repeat.
+          try {
+            fullPatternBlob = await renderPreviewBlob(
+              { ...stateRef.current, viewMode: 'tile', showGuides: false },
+              960,
+            );
+          } catch {
+            fullPatternBlob = savePreviewBlob;
+          }
+        }
+
         let generatedCards: { ogBlob: Blob; xBlob: Blob } | null = null;
         try {
           const cards = await generateShareCards({
             previewSource: savePreviewBlob,
+            backgroundSource: fullPatternBlob,
+            shapeSource: singlePreviewBlob ?? savePreviewBlob,
             title,
             authorUsername: authorUsername || 'Creator',
             modelId: stateRef.current.modelId,
@@ -400,18 +425,6 @@ export function StudioShell() {
           generatedCards = { ogBlob: cards.ogBlob, xBlob: cards.xBlob };
         } catch {
           // Non-fatal: still save the design cleanly even if card generation fails.
-        }
-
-        let singlePreviewBlob: Blob | null = null;
-        if (stateRef.current.viewMode === 'tile') {
-          try {
-            singlePreviewBlob = await renderPreviewBlob(
-              { ...stateRef.current, viewMode: 'compose', showGuides: false },
-              512,
-            );
-          } catch {
-            // Non-fatal: Profile modal can lazily render the initial shape if needed.
-          }
         }
 
         const record = await saveDesign({
