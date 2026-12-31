@@ -3,6 +3,7 @@ import {
   DEFAULT_EXPORT_SETTINGS,
   applyExportOrientation,
   applyExportPreset,
+  getVisibleExportPresets,
   resolveExportSpec,
 } from '../options';
 
@@ -62,5 +63,17 @@ describe('export dimensions and orientation options', () => {
     const flipped = applyExportOrientation(custom, 'landscape');
     expect(flipped.widthIn).toBe(16);
     expect(flipped.heightIn).toBe(9);
+  });
+
+  it('deduplicates Square dimension presets and keeps square selections square', () => {
+    const squarePresets = getVisibleExportPresets('square');
+    const labels = squarePresets.map((p) => `${p.shortIn}x${p.shortIn}`);
+    expect(labels).toEqual(['11x11', '8x8', '16x16', '18x18']);
+    expect(new Set(labels).size).toBe(labels.length);
+
+    const eightSquare = applyExportPreset(DEFAULT_EXPORT_SETTINGS, '8x10');
+    expect(eightSquare.orientation).toBe('square');
+    expect(eightSquare.widthIn).toBe(8);
+    expect(eightSquare.heightIn).toBe(8);
   });
 });

@@ -21,6 +21,20 @@ export const EXPORT_PRESETS: readonly {
   { id: '18x24', shortIn: 18, longIn: 24 },
 ];
 
+/**
+ * Returns preset chips with duplicate labels removed (e.g., Square mode hides `11x14`
+ * because its short edge duplicates `11x11`).
+ */
+export function getVisibleExportPresets(orientation: ExportOrientation) {
+  if (orientation !== 'square') return EXPORT_PRESETS;
+  const seenSides = new Set<number>();
+  return EXPORT_PRESETS.filter((preset) => {
+    if (seenSides.has(preset.shortIn)) return false;
+    seenSides.add(preset.shortIn);
+    return true;
+  });
+}
+
 export const MIN_EXPORT_INCHES = 1;
 export const MAX_EXPORT_INCHES = 48;
 
@@ -165,8 +179,7 @@ export function applyExportPreset(
       heightIn: 11,
     };
   }
-  const targetOrientation = current.orientation === 'square' ? 'portrait' : current.orientation;
-  const dims = getPresetDimensions(presetId, targetOrientation);
+  const dims = getPresetDimensions(presetId, current.orientation);
   return {
     ...current,
     presetId,

@@ -12,11 +12,11 @@ import {
 } from 'lucide-react';
 import {
   EXPORT_DPI_OPTIONS,
-  EXPORT_PRESETS,
   MAX_EXPORT_INCHES,
   MIN_EXPORT_INCHES,
   applyExportOrientation,
   applyExportPreset,
+  getVisibleExportPresets,
   inferOrientation,
   resolveExportSpec,
   type ExportDpi,
@@ -146,7 +146,7 @@ export function ExportMenu({
 
       {/* Dimension presets */}
       <div className="mb-2.5 flex flex-wrap gap-1" role="radiogroup" aria-label="Dimensions">
-        {EXPORT_PRESETS.map((preset) => {
+        {getVisibleExportPresets(settings.orientation).map((preset) => {
           const selected = settings.presetId === preset.id;
           const label =
             preset.isSquare || settings.orientation === 'square'
