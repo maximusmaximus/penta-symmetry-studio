@@ -199,6 +199,36 @@ export function StudioDocsModal({ onClose }: StudioDocsModalProps) {
               </a>{' '}
               (CC BY 4.0).
             </p>
+            <p className="mt-2 text-zinc-400">
+              Source &amp; live sites:{' '}
+              <a
+                href="https://github.com/maximusmaximus/penta-symmetry-studio"
+                target="_blank"
+                rel="noopener noreferrer"
+                className="font-medium text-zinc-200 underline decoration-white/30 underline-offset-2 transition hover:text-white hover:decoration-white"
+              >
+                github.com/maximusmaximus/penta-symmetry-studio
+              </a>{' '}
+              (MIT) ·{' '}
+              <a
+                href="https://penta-symmetry-studio.pages.dev/"
+                target="_blank"
+                rel="noopener noreferrer"
+                className="font-medium text-zinc-200 underline decoration-white/30 underline-offset-2 transition hover:text-white hover:decoration-white"
+              >
+                Cloudflare Pages
+              </a>{' '}
+              ·{' '}
+              <a
+                href="https://maximusmaximus.github.io/penta-symmetry-studio/"
+                target="_blank"
+                rel="noopener noreferrer"
+                className="font-medium text-zinc-200 underline decoration-white/30 underline-offset-2 transition hover:text-white hover:decoration-white"
+              >
+                GitHub Pages
+              </a>
+              .
+            </p>
           </section>
         </div>
 
