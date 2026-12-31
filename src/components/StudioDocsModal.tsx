@@ -60,7 +60,7 @@ const DOC_SECTIONS: readonly {
     items: [
       'Sign in to pick a permanent unique username and optional profile icon. Your Google name, email, and Google photo are never shown publicly.',
       'Open Profile from your account menu to upload a new photo, pick the initial single shape from any saved design (including tiles) as your icon, switch your profile between Public and Private, copy your public profile link, delete any saved pattern, or delete your account.',
-      'Every saved design opens a Share view with a copyable link plus downloadable OG (1200x630) and X.com (1600x900) preview cards.',
+      'Every saved design opens a Share view with a copyable link, full-pattern OG preview card, and an automatic X.com card (1600x900) when posted to X.',
     ],
   },
   {

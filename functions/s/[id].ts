@@ -67,8 +67,8 @@ function renderShareHtml(params: {
     ? `
   <meta name="twitter:image" content="${xi}" />`
     : '';
-  const previewBlock = params.found && (xi || og)
-    ? `<img src="${xi || og}" alt="${t}" style="width:100%;height:auto;border-radius:18px;border:1px solid rgba(255,255,255,0.14);display:block;margin-bottom:20px;" />`
+  const previewBlock = params.found && (og || xi)
+    ? `<img src="${og || xi}" alt="${t}" style="width:100%;height:auto;border-radius:18px;border:1px solid rgba(255,255,255,0.14);display:block;margin-bottom:20px;" />`
     : '';
 
   return `<!doctype html>

@@ -2,7 +2,12 @@ import { POLYGON_MODELS } from '@/lib/geometry/models';
 import type { PolygonModelId } from '@/lib/geometry/constants';
 
 export interface ShareCardInput {
+  /** Primary preview image (used as fallback for both background and shape). */
   previewSource: Blob | string;
+  /** Full tiled pattern image rendered edge-to-edge behind the card text and shape. */
+  backgroundSource?: Blob | string;
+  /** Original single (non-tiled) core polygon shape displayed prominently on the card. */
+  shapeSource?: Blob | string;
   title: string;
   authorUsername: string;
   modelId: PolygonModelId;
@@ -167,13 +172,43 @@ function canvasToJpegBlob(canvas: HTMLCanvasElement, quality = 0.9): Promise<Blo
   });
 }
 
+function drawCoverImage(
+  ctx: CanvasRenderingContext2D,
+  image: HTMLImageElement | ImageBitmap,
+  srcW: number,
+  srcH: number,
+  x: number,
+  y: number,
+  w: number,
+  h: number,
+): void {
+  const srcRatio = srcW / Math.max(1, srcH);
+  const dstRatio = w / Math.max(1, h);
+  let dw = w;
+  let dh = h;
+  if (srcRatio > dstRatio) {
+    dh = h;
+    dw = h * srcRatio;
+  } else {
+    dw = w;
+    dh = w / Math.max(1e-6, srcRatio);
+  }
+  ctx.drawImage(image, x + (w - dw) / 2, y + (h - dh) / 2, dw, dh);
+}
+
 async function renderCard(
   input: ShareCardInput,
   width: number,
   height: number,
   variant: 'og' | 'x',
 ): Promise<Blob> {
-  const loaded = await loadBitmap(input.previewSource);
+  const bgSource = input.backgroundSource ?? input.previewSource;
+  const shapeSource = input.shapeSource ?? input.previewSource;
+  const sameSource = bgSource === shapeSource;
+
+  const bgLoaded = await loadBitmap(bgSource);
+  const shapeLoaded = sameSource ? bgLoaded : await loadBitmap(shapeSource);
+
   try {
     const canvas = document.createElement('canvas');
     canvas.width = width;
@@ -183,92 +218,87 @@ async function renderCard(
 
     const modelMeta = POLYGON_MODELS[input.modelId];
 
-    // Deep atmospheric backdrop with subtle color glows echoing the 4 dissection layers.
-    const bgGrad = ctx.createLinearGradient(0, 0, width, height);
-    bgGrad.addColorStop(0, '#090a0f');
-    bgGrad.addColorStop(0.55, '#11131d');
-    bgGrad.addColorStop(1, '#090b0f');
-    ctx.fillStyle = bgGrad;
+    // 1. Base solid fill + full-bleed pattern covering the entire share card background.
+    ctx.fillStyle = input.backgroundColor || '#090a0f';
     ctx.fillRect(0, 0, width, height);
 
-    const glowA = ctx.createRadialGradient(
-      variant === 'og' ? width * 0.25 : width * 0.72,
-      height * 0.45,
-      20,
-      variant === 'og' ? width * 0.25 : width * 0.72,
-      height * 0.45,
-      width * 0.42,
-    );
-    glowA.addColorStop(0, 'rgba(110, 92, 192, 0.26)');
-    glowA.addColorStop(1, 'rgba(110, 92, 192, 0)');
-    ctx.fillStyle = glowA;
+    ctx.save();
+    drawCoverImage(ctx, bgLoaded.image, bgLoaded.width, bgLoaded.height, 0, 0, width, height);
+    ctx.restore();
+
+    // 2. Layered atmospheric dark scrim so the full pattern stays rich and visible
+    //    while text on the left maintains high contrast and legibility.
+    const scrimH = ctx.createLinearGradient(0, 0, width, 0);
+    scrimH.addColorStop(0, 'rgba(6, 7, 12, 0.90)');
+    scrimH.addColorStop(0.42, 'rgba(6, 7, 12, 0.80)');
+    scrimH.addColorStop(0.66, 'rgba(6, 7, 12, 0.42)');
+    scrimH.addColorStop(1, 'rgba(6, 7, 12, 0.28)');
+    ctx.fillStyle = scrimH;
     ctx.fillRect(0, 0, width, height);
 
-    const glowB = ctx.createRadialGradient(
-      variant === 'og' ? width * 0.88 : width * 0.14,
-      height * 0.82,
-      20,
-      variant === 'og' ? width * 0.88 : width * 0.14,
-      height * 0.82,
-      width * 0.35,
-    );
-    glowB.addColorStop(0, 'rgba(27, 148, 136, 0.20)');
-    glowB.addColorStop(1, 'rgba(27, 148, 136, 0)');
-    ctx.fillStyle = glowB;
+    const scrimV = ctx.createLinearGradient(0, 0, 0, height);
+    scrimV.addColorStop(0, 'rgba(6, 7, 12, 0.34)');
+    scrimV.addColorStop(0.25, 'rgba(6, 7, 12, 0.08)');
+    scrimV.addColorStop(0.75, 'rgba(6, 7, 12, 0.14)');
+    scrimV.addColorStop(1, 'rgba(6, 7, 12, 0.48)');
+    ctx.fillStyle = scrimV;
     ctx.fillRect(0, 0, width, height);
 
-    // Subtle frame border.
-    ctx.strokeStyle = 'rgba(255, 255, 255, 0.08)';
+    // Subtle glass inner frame border.
+    ctx.strokeStyle = 'rgba(255, 255, 255, 0.14)';
     ctx.lineWidth = 2;
     drawRoundedRect(ctx, 20, 20, width - 40, height - 40, 28);
     ctx.stroke();
 
-    // Artwork square placement.
-    const artSize = variant === 'og' ? 500 : 720;
-    const artX = variant === 'og' ? 68 : width - artSize - 92;
+    // 3. Original single shape showcased prominently on the right.
+    const artSize = variant === 'og' ? 430 : 610;
+    const artX = width - artSize - (variant === 'og' ? 68 : 96);
     const artY = Math.round((height - artSize) / 2);
 
     ctx.save();
-    ctx.shadowColor = 'rgba(0, 0, 0, 0.55)';
-    ctx.shadowBlur = 42;
+    ctx.shadowColor = 'rgba(0, 0, 0, 0.72)';
+    ctx.shadowBlur = 46;
     ctx.shadowOffsetY = 18;
     ctx.fillStyle = input.backgroundColor || '#0a0b0e';
-    drawRoundedRect(ctx, artX, artY, artSize, artSize, 32);
+    drawRoundedRect(ctx, artX, artY, artSize, artSize, 34);
     ctx.fill();
     ctx.restore();
 
     ctx.save();
-    drawRoundedRect(ctx, artX, artY, artSize, artSize, 32);
+    drawRoundedRect(ctx, artX, artY, artSize, artSize, 34);
     ctx.clip();
-    // Cover-fit source artwork inside the rounded square.
-    const ratio = loaded.width / Math.max(1, loaded.height);
-    let dw = artSize;
-    let dh = artSize;
-    if (ratio > 1) {
-      dh = artSize;
-      dw = artSize * ratio;
-    } else {
-      dw = artSize;
-      dh = artSize / Math.max(1e-6, ratio);
-    }
-    ctx.drawImage(loaded.image, artX + (artSize - dw) / 2, artY + (artSize - dh) / 2, dw, dh);
+    drawCoverImage(
+      ctx,
+      shapeLoaded.image,
+      shapeLoaded.width,
+      shapeLoaded.height,
+      artX,
+      artY,
+      artSize,
+      artSize,
+    );
     ctx.restore();
 
-    ctx.strokeStyle = 'rgba(255, 255, 255, 0.16)';
-    ctx.lineWidth = 2;
-    drawRoundedRect(ctx, artX, artY, artSize, artSize, 32);
+    ctx.strokeStyle = 'rgba(255, 255, 255, 0.28)';
+    ctx.lineWidth = 2.5;
+    drawRoundedRect(ctx, artX, artY, artSize, artSize, 34);
     ctx.stroke();
 
-    // Text column.
-    const textX = variant === 'og' ? artX + artSize + 64 : 96;
-    const textMaxW = variant === 'og' ? width - textX - 68 : artX - textX - 68;
-    const brandY = variant === 'og' ? 112 : 158;
+    // 4. Legible text column on the left with subtle drop shadow against the pattern.
+    const textX = variant === 'og' ? 68 : 96;
+    const textMaxW = artX - textX - 56;
+    const brandY = variant === 'og' ? 104 : 148;
+
+    ctx.save();
+    ctx.shadowColor = 'rgba(0, 0, 0, 0.85)';
+    ctx.shadowBlur = 16;
+    ctx.shadowOffsetY = 2;
 
     drawMiniPentagonBrand(ctx, textX, brandY - 22, 34);
     ctx.font = variant === 'og'
       ? '600 22px system-ui, -apple-system, Segoe UI, sans-serif'
       : '600 26px system-ui, -apple-system, Segoe UI, sans-serif';
-    ctx.fillStyle = '#e4e4e7';
+    ctx.fillStyle = '#f4f4f5';
     ctx.fillText('Penta Symmetry Studio', textX + 46, brandY + 3);
 
     // Title
@@ -276,7 +306,7 @@ async function renderCard(
     ctx.font = `700 ${titleFont}px system-ui, -apple-system, Segoe UI, sans-serif`;
     ctx.fillStyle = '#ffffff';
     const titleLines = wrapText(ctx, input.title, textMaxW, 3);
-    let ty = variant === 'og' ? 236 : 330;
+    let ty = variant === 'og' ? 232 : 326;
     const lineStep = variant === 'og' ? 64 : 86;
     for (const line of titleLines) {
       ctx.fillText(line, textX, ty);
@@ -286,12 +316,14 @@ async function renderCard(
     // Creator handle
     const handle = input.authorUsername ? `@${input.authorUsername.replace(/^@+/, '')}` : 'Studio Creator';
     ctx.font = variant === 'og'
-      ? '500 28px system-ui, -apple-system, Segoe UI, sans-serif'
-      : '500 34px system-ui, -apple-system, Segoe UI, sans-serif';
+      ? '600 28px system-ui, -apple-system, Segoe UI, sans-serif'
+      : '600 34px system-ui, -apple-system, Segoe UI, sans-serif';
     ctx.fillStyle = '#5ee6d2';
-    ctx.fillText(handle, textX, ty + (variant === 'og' ? 14 : 24));
+    ctx.fillText(handle, textX, ty + (variant === 'og' ? 16 : 24));
 
-    // Symmetry badge pill
+    ctx.restore();
+
+    // Symmetry badge pill with solid dark glass backdrop for crisp legibility.
     const pillText = `${modelMeta.label} (${modelMeta.sides}) · ${modelMeta.rotationLabel}${input.tiled ? ' · Tiled' : ''}`;
     ctx.font = variant === 'og'
       ? '500 18px system-ui, -apple-system, Segoe UI, sans-serif'
@@ -299,41 +331,58 @@ async function renderCard(
     const pillPadX = variant === 'og' ? 18 : 22;
     const pillH = variant === 'og' ? 40 : 48;
     const pillW = Math.min(textMaxW, ctx.measureText(pillText).width + pillPadX * 2);
-    const pillY = variant === 'og' ? height - 156 : height - 210;
+    const pillY = variant === 'og' ? height - 154 : height - 208;
 
-    ctx.fillStyle = 'rgba(255, 255, 255, 0.08)';
+    ctx.fillStyle = 'rgba(9, 10, 15, 0.72)';
     drawRoundedRect(ctx, textX, pillY, pillW, pillH, pillH / 2);
     ctx.fill();
-    ctx.strokeStyle = 'rgba(255, 255, 255, 0.14)';
+    ctx.strokeStyle = 'rgba(255, 255, 255, 0.24)';
     ctx.lineWidth = 1.5;
     drawRoundedRect(ctx, textX, pillY, pillW, pillH, pillH / 2);
     ctx.stroke();
 
-    ctx.fillStyle = '#d4d4d8';
+    ctx.fillStyle = '#f4f4f5';
     ctx.fillText(pillText, textX + pillPadX, pillY + (variant === 'og' ? 26 : 31));
 
     // Footer domain mark
+    ctx.save();
+    ctx.shadowColor = 'rgba(0, 0, 0, 0.9)';
+    ctx.shadowBlur = 12;
     ctx.font = variant === 'og'
       ? '500 18px system-ui, -apple-system, Segoe UI, sans-serif'
       : '500 22px system-ui, -apple-system, Segoe UI, sans-serif';
-    ctx.fillStyle = '#71717a';
-    ctx.fillText('penta-symmetry-studio.pages.dev', textX, variant === 'og' ? height - 76 : height - 110);
+    ctx.fillStyle = '#d4d4d8';
+    ctx.fillText('penta-symmetry-studio.pages.dev', textX, variant === 'og' ? height - 74 : height - 108);
+    ctx.restore();
 
     return await canvasToJpegBlob(canvas, 0.9);
   } finally {
-    loaded.dispose();
+    bgLoaded.dispose();
+    if (!sameSource) {
+      shapeLoaded.dispose();
+    }
   }
 }
 
+export async function generateOgShareCard(input: ShareCardInput): Promise<{ ogBlob: Blob; ogUrl: string }> {
+  const ogBlob = await renderCard(input, OG_CARD_WIDTH, OG_CARD_HEIGHT, 'og');
+  return { ogBlob, ogUrl: URL.createObjectURL(ogBlob) };
+}
+
+export async function generateXShareCard(input: ShareCardInput): Promise<{ xBlob: Blob; xUrl: string }> {
+  const xBlob = await renderCard(input, X_CARD_WIDTH, X_CARD_HEIGHT, 'x');
+  return { xBlob, xUrl: URL.createObjectURL(xBlob) };
+}
+
 export async function generateShareCards(input: ShareCardInput): Promise<GeneratedShareCards> {
-  const [ogBlob, xBlob] = await Promise.all([
-    renderCard(input, OG_CARD_WIDTH, OG_CARD_HEIGHT, 'og'),
-    renderCard(input, X_CARD_WIDTH, X_CARD_HEIGHT, 'x'),
+  const [og, x] = await Promise.all([
+    generateOgShareCard(input),
+    generateXShareCard(input),
   ]);
   return {
-    ogBlob,
-    xBlob,
-    ogUrl: URL.createObjectURL(ogBlob),
-    xUrl: URL.createObjectURL(xBlob),
+    ogBlob: og.ogBlob,
+    xBlob: x.xBlob,
+    ogUrl: og.ogUrl,
+    xUrl: x.xUrl,
   };
 }
