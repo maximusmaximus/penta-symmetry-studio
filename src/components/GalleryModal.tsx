@@ -1,7 +1,7 @@
 'use client';
 
 import { useEffect, useState } from 'react';
-import { Globe, LogIn, Trash2, User, X } from 'lucide-react';
+import { Globe, LogIn, Share2, Trash2, User, X } from 'lucide-react';
 import type { DesignRecord } from '@/lib/firebase/gallery';
 import { InfoPopover } from './InfoPopover';
 
@@ -13,6 +13,7 @@ interface GalleryModalProps {
   onChangeTab: (tab: 'community' | 'mine') => void;
   onSignIn: () => void;
   onLoad: (design: DesignRecord) => void;
+  onShare: (design: DesignRecord) => void;
   onDelete: (design: DesignRecord) => void;
   onClose: () => void;
 }
@@ -25,6 +26,7 @@ export function GalleryModal({
   onChangeTab,
   onSignIn,
   onLoad,
+  onShare,
   onDelete,
   onClose,
 }: GalleryModalProps) {
@@ -177,24 +179,42 @@ export function GalleryModal({
               {/* eslint-disable-next-line @next/next/no-img-element */}
               <img src={selected.previewUrl} alt={selected.title} className="h-full w-full object-cover" />
             </div>
-            <div className="mb-4 flex items-center justify-between">
+            <div className="mb-4 flex items-center justify-between gap-2">
               <div className="min-w-0">
                 <div className="truncate text-sm font-semibold text-white">{selected.title}</div>
-                <div className="truncate text-xs text-zinc-400">{selected.authorName}</div>
+                <div className="truncate text-xs text-zinc-400">
+                  {selected.storageMode === 'cloud' && !selected.authorName.startsWith('@')
+                    ? `@${selected.authorName}`
+                    : selected.authorName}
+                </div>
               </div>
-              {canDelete(selected) && (
+              <div className="flex shrink-0 items-center gap-1">
                 <button
                   type="button"
                   onClick={() => {
-                    onDelete(selected);
+                    onShare(selected);
                     setSelected(null);
                   }}
-                  aria-label="Delete design"
-                  className="flex h-8 w-8 items-center justify-center rounded-full text-zinc-400 transition hover:bg-red-500/20 hover:text-red-300"
+                  aria-label="Share design"
+                  title="Share"
+                  className="flex h-8 w-8 items-center justify-center rounded-full text-zinc-300 transition hover:bg-white/10 hover:text-white"
                 >
-                  <Trash2 className="h-4 w-4" aria-hidden="true" />
+                  <Share2 className="h-4 w-4" aria-hidden="true" />
                 </button>
-              )}
+                {canDelete(selected) && (
+                  <button
+                    type="button"
+                    onClick={() => {
+                      onDelete(selected);
+                      setSelected(null);
+                    }}
+                    aria-label="Delete design"
+                    className="flex h-8 w-8 items-center justify-center rounded-full text-zinc-400 transition hover:bg-red-500/20 hover:text-red-300"
+                  >
+                    <Trash2 className="h-4 w-4" aria-hidden="true" />
+                  </button>
+                )}
+              </div>
             </div>
             <div className="flex gap-2">
               <button

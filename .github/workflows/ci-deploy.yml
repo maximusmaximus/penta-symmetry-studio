@@ -68,6 +68,9 @@ jobs:
     timeout-minutes: 10
     if: github.event_name != 'pull_request' || github.event.pull_request.head.repo.full_name == github.repository
     steps:
+      - name: Checkout repository
+        uses: actions/checkout@v7
+
       - name: Download static bundle
         uses: actions/download-artifact@v8
         with:

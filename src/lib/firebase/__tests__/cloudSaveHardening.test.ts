@@ -17,8 +17,10 @@ vi.mock('firebase/auth', () => ({
   GoogleAuthProvider: class {
     setCustomParameters() {}
   },
+  deleteUser: vi.fn(),
   getRedirectResult: vi.fn(),
   onAuthStateChanged: vi.fn(),
+  reauthenticateWithPopup: vi.fn(),
   signInWithPopup: vi.fn(),
   signInWithRedirect: vi.fn(),
   signOut: vi.fn(),
@@ -28,11 +30,13 @@ vi.mock('firebase/firestore', () => ({
   collection: vi.fn(),
   deleteDoc: vi.fn(),
   doc: vi.fn(),
+  getDoc: vi.fn(),
   getDocs: vi.fn(),
   limit: vi.fn(),
   orderBy: vi.fn(),
   query: vi.fn(),
   serverTimestamp: vi.fn(),
+  updateDoc: vi.fn(),
   where: vi.fn(),
 }));
 vi.mock('firebase/storage', () => ({
