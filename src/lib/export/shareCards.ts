@@ -25,6 +25,13 @@ export const X_CARD_HEIGHT = 900;
 export const CLOUDFLARE_PUBLIC_ORIGIN = 'https://penta-symmetry-studio.pages.dev';
 
 /**
+ * Builds the canonical public profile URL served at the edge by `functions/u/[username].ts`.
+ */
+export function buildProfileUrl(usernameLower: string): string {
+  return `${CLOUDFLARE_PUBLIC_ORIGIN}/u/${encodeURIComponent(usernameLower.toLowerCase())}`;
+}
+
+/**
  * Builds the canonical share URL for a saved design.
  * - Cloud designs on Cloudflare Pages use `/s/<id>` for real edge-rendered OG / X.com tags.
  * - Cloud designs on GitHub Pages still provide `pages.dev/s/<id>` as the rich preview link

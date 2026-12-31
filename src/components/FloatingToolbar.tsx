@@ -1,23 +1,18 @@
 'use client';
 
 import {
-  Bookmark,
-  Check,
-  Download,
   FlipHorizontal2,
-  Info,
-  LayoutGrid,
   Pencil,
   Pentagon,
   RotateCw,
   SlidersHorizontal,
-  Upload,
   X,
 } from 'lucide-react';
 import type { TileLayout, ViewMode } from '@/lib/engine/types';
 import { SECTION_IDS, type PolygonModelId, type SectionId } from '@/lib/geometry/constants';
 import { FUNDAMENTAL_DOMAINS } from '@/lib/geometry/domains';
 import { POLYGON_MODELS } from '@/lib/geometry/models';
+import { XeroEmoji } from './XeroEmoji';
 
 function InterlockPentagonIcon({ className }: { className?: string }) {
   return (
@@ -155,7 +150,7 @@ export function FloatingToolbar({
                 className="animate-upload-flash pointer-events-none absolute inset-0 rounded-full"
               />
             )}
-            <Upload className="relative h-4 w-4" aria-hidden="true" />
+            <XeroEmoji code="1f4e4" size={17} className="relative" />
           </button>
 
           <button
@@ -197,7 +192,7 @@ export function FloatingToolbar({
             title="Save"
             className="flex h-8 w-8 shrink-0 items-center justify-center rounded-full text-zinc-200 transition hover:bg-white/10 hover:text-white focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-purple-400 sm:h-9 sm:w-9"
           >
-            <Bookmark className="h-4 w-4" aria-hidden="true" />
+            <XeroEmoji code="1f4be" size={16} />
           </button>
 
           <button
@@ -207,7 +202,7 @@ export function FloatingToolbar({
             title="Gallery"
             className="flex h-8 w-8 shrink-0 items-center justify-center rounded-full text-zinc-200 transition hover:bg-white/10 hover:text-white focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-purple-400 sm:h-9 sm:w-9"
           >
-            <LayoutGrid className="h-4 w-4" aria-hidden="true" />
+            <XeroEmoji code="1f5bc" size={16} />
           </button>
 
           <button
@@ -222,7 +217,7 @@ export function FloatingToolbar({
                 : 'text-zinc-200 hover:bg-white/10 hover:text-white'
             }`}
           >
-            <Download className="h-4 w-4" aria-hidden="true" />
+            <XeroEmoji code="1f4e5" size={16} />
           </button>
 
           <button
@@ -230,9 +225,9 @@ export function FloatingToolbar({
             onClick={onEnterTileView}
             aria-label="Done - tile and export (Enter)"
             title="Done - Tile"
-            className="ml-0.5 flex h-8 w-8 shrink-0 items-center justify-center rounded-full bg-emerald-500 text-zinc-950 shadow-lg shadow-emerald-500/25 transition hover:scale-105 hover:bg-emerald-400 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-emerald-300 sm:h-9 sm:w-9"
+            className="ml-0.5 flex h-8 w-8 shrink-0 items-center justify-center rounded-full bg-emerald-500/20 ring-1 ring-emerald-400/50 transition hover:scale-105 hover:bg-emerald-500/35 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-emerald-300 sm:h-9 sm:w-9"
           >
-            <Check className="h-4 w-4 stroke-[2.75]" aria-hidden="true" />
+            <XeroEmoji code="2705" size={18} />
           </button>
 
           <button
@@ -240,9 +235,9 @@ export function FloatingToolbar({
             onClick={onOpenDocs}
             aria-label="Open documentation and features"
             title="Info & Docs"
-            className="ml-0.5 flex h-7 w-7 shrink-0 items-center justify-center rounded-full border border-white/15 bg-white/5 text-zinc-300 transition hover:border-white/30 hover:bg-white/15 hover:text-white focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-purple-400"
+            className="ml-0.5 flex h-7 w-7 shrink-0 items-center justify-center rounded-full border border-white/15 bg-white/5 transition hover:border-white/30 hover:bg-white/15 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-purple-400"
           >
-            <Info className="h-3.5 w-3.5" aria-hidden="true" />
+            <XeroEmoji code="2139" size={15} />
           </button>
         </>
       ) : (
@@ -310,7 +305,7 @@ export function FloatingToolbar({
             title="Save"
             className="flex h-8 w-8 shrink-0 items-center justify-center rounded-full text-zinc-200 transition hover:bg-white/10 hover:text-white focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-purple-400 sm:h-9 sm:w-9"
           >
-            <Bookmark className="h-4 w-4" aria-hidden="true" />
+            <XeroEmoji code="1f4be" size={16} />
           </button>
 
           <button
@@ -320,7 +315,7 @@ export function FloatingToolbar({
             title="Gallery"
             className="flex h-8 w-8 shrink-0 items-center justify-center rounded-full text-zinc-200 transition hover:bg-white/10 hover:text-white focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-purple-400 sm:h-9 sm:w-9"
           >
-            <LayoutGrid className="h-4 w-4" aria-hidden="true" />
+            <XeroEmoji code="1f5bc" size={16} />
           </button>
 
           <button
@@ -335,7 +330,7 @@ export function FloatingToolbar({
                 : 'text-zinc-200 hover:bg-white/10 hover:text-white'
             }`}
           >
-            <Download className="h-4 w-4" aria-hidden="true" />
+            <XeroEmoji code="1f4e5" size={16} />
           </button>
 
           <button
@@ -343,9 +338,9 @@ export function FloatingToolbar({
             onClick={onOpenDocs}
             aria-label="Open documentation and features"
             title="Info & Docs"
-            className="ml-0.5 flex h-7 w-7 shrink-0 items-center justify-center rounded-full border border-white/15 bg-white/5 text-zinc-300 transition hover:border-white/30 hover:bg-white/15 hover:text-white focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-purple-400"
+            className="ml-0.5 flex h-7 w-7 shrink-0 items-center justify-center rounded-full border border-white/15 bg-white/5 transition hover:border-white/30 hover:bg-white/15 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-purple-400"
           >
-            <Info className="h-3.5 w-3.5" aria-hidden="true" />
+            <XeroEmoji code="2139" size={15} />
           </button>
         </>
       )}

@@ -1,16 +1,9 @@
 'use client';
 
-import { useEffect, useRef, useState } from 'react';
+import { useEffect, useMemo, useRef, useState } from 'react';
 import type { User } from 'firebase/auth';
-import {
-  AlertTriangle,
-  Camera,
-  Globe,
-  Lock,
-  Share2,
-  Trash2,
-  X,
-} from 'lucide-react';
+import { Check, Share2, X } from 'lucide-react';
+import { buildProfileUrl } from '@/lib/export/shareCards';
 import type { DesignRecord } from '@/lib/firebase/gallery';
 import {
   deleteEntireAccount,
@@ -20,6 +13,7 @@ import {
   uploadProfileAvatar,
   type UserProfile,
 } from '@/lib/firebase/profile';
+import { XeroEmoji } from './XeroEmoji';
 
 interface ProfileModalProps {
   user: User;
@@ -55,9 +49,16 @@ export function ProfileModal({
   const fileRef = useRef<HTMLInputElement>(null);
   const [busyAvatar, setBusyAvatar] = useState(false);
   const [busyVisibility, setBusyVisibility] = useState(false);
+  const [copiedProfile, setCopiedProfile] = useState(false);
   const [deleteStepOpen, setDeleteStepOpen] = useState(false);
   const [confirmHandle, setConfirmHandle] = useState('');
   const [deletingAccount, setDeletingAccount] = useState(false);
+
+  // Only single core (non-repeated) saved compositions can be picked as the profile icon.
+  const singleDesigns = useMemo(
+    () => designs.filter((d) => d.viewMode !== 'tile' && Boolean(d.previewUrl)),
+    [designs],
+  );
 
   useEffect(() => {
     function handleKey(e: KeyboardEvent) {
@@ -70,7 +71,19 @@ export function ProfileModal({
     return () => window.removeEventListener('keydown', handleKey);
   }, [deleteStepOpen, deletingAccount, onClose]);
 
-  const handleUploadAvatar = async (file: File) => {
+  const handleCopyProfileLink = async () => {
+    if (!profile.isPublic) return;
+    try {
+      await navigator.clipboard.writeText(buildProfileUrl(profile.usernameLower));
+      setCopiedProfile(true);
+      onNotify(`Copied @${profile.username} profile link`);
+      window.setTimeout(() => setCopiedProfile(false), 1800);
+    } catch {
+      onNotify('Could not copy link');
+    }
+  };
+
+  const handleUploadAvatar = async (file: Blob) => {
     setBusyAvatar(true);
     try {
       const updated = await uploadProfileAvatar(user.uid, file);
@@ -83,6 +96,27 @@ export function ProfileModal({
       onNotify('Profile photo updated');
     } catch (err) {
       onNotify(err instanceof Error ? err.message : 'Could not update photo');
+    } finally {
+      setBusyAvatar(false);
+    }
+  };
+
+  const handleUseSingleDesignAsAvatar = async (design: DesignRecord) => {
+    setBusyAvatar(true);
+    try {
+      const res = await fetch(design.previewUrl);
+      if (!res.ok) throw new Error('Could not load saved image.');
+      const blob = await res.blob();
+      const updated = await uploadProfileAvatar(user.uid, blob);
+      onProfileChange({
+        ...profile,
+        avatarUrl: updated.avatarUrl,
+        avatarPath: updated.avatarPath,
+        updatedAt: Date.now(),
+      });
+      onNotify(`Profile icon set to "${design.title}"`);
+    } catch (err) {
+      onNotify(err instanceof Error ? err.message : 'Could not set profile icon');
     } finally {
       setBusyAvatar(false);
     }
@@ -169,18 +203,39 @@ export function ProfileModal({
         onClick={(e) => e.stopPropagation()}
         className="flex max-h-[88dvh] w-full max-w-xl flex-col overflow-hidden rounded-3xl border border-white/15 bg-zinc-950/95 text-zinc-100 shadow-2xl"
       >
-        {/* Header */}
+        {/* Header with optional Copy Link when Public */}
         <div className="flex items-center justify-between border-b border-white/10 px-5 py-3.5">
-          <h2 className="text-sm font-semibold text-white">Profile</h2>
-          <button
-            type="button"
-            disabled={deletingAccount}
-            onClick={onClose}
-            aria-label="Close profile"
-            className="flex h-8 w-8 items-center justify-center rounded-full text-zinc-400 transition hover:bg-white/10 hover:text-white disabled:opacity-40"
-          >
-            <X className="h-4 w-4" aria-hidden="true" />
-          </button>
+          <div className="flex items-center gap-2">
+            <XeroEmoji code="1f464" size={18} />
+            <h2 className="text-sm font-semibold text-white">Profile</h2>
+          </div>
+          <div className="flex items-center gap-1.5">
+            {profile.isPublic && (
+              <button
+                type="button"
+                onClick={() => void handleCopyProfileLink()}
+                aria-label="Copy public profile link"
+                title="Copy profile link"
+                className="inline-flex h-8 items-center gap-1.5 rounded-full border border-white/15 bg-white/5 px-3 text-[11px] font-medium text-zinc-200 transition hover:border-teal-400/50 hover:bg-white/15 hover:text-white"
+              >
+                {copiedProfile ? (
+                  <Check className="h-3.5 w-3.5 text-emerald-400" aria-hidden="true" />
+                ) : (
+                  <XeroEmoji code="1f517" size={13} />
+                )}
+                <span>{copiedProfile ? 'Copied' : 'Copy link'}</span>
+              </button>
+            )}
+            <button
+              type="button"
+              disabled={deletingAccount}
+              onClick={onClose}
+              aria-label="Close profile"
+              className="flex h-8 w-8 items-center justify-center rounded-full text-zinc-400 transition hover:bg-white/10 hover:text-white disabled:opacity-40"
+            >
+              <X className="h-4 w-4" aria-hidden="true" />
+            </button>
+          </div>
         </div>
 
         {/* Scrollable body */}
@@ -211,7 +266,7 @@ export function ProfileModal({
                   title="Permanent username — cannot be changed"
                   className="inline-flex items-center gap-1 rounded-full border border-white/10 bg-white/5 px-2 py-0.5 text-[10px] text-zinc-400"
                 >
-                  <Lock className="h-2.5 w-2.5" aria-hidden="true" />
+                  <XeroEmoji code="1f512" size={11} />
                   <span>Locked</span>
                 </span>
               </div>
@@ -238,7 +293,7 @@ export function ProfileModal({
                   onClick={() => fileRef.current?.click()}
                   className="inline-flex items-center gap-1.5 rounded-full border border-white/15 bg-white/10 px-3 py-1 text-[11px] font-medium text-white transition hover:bg-white/20 disabled:opacity-50"
                 >
-                  <Camera className="h-3 w-3" aria-hidden="true" />
+                  <XeroEmoji code="1f4f7" size={13} />
                   <span>{busyAvatar ? 'Updating...' : 'Change photo'}</span>
                 </button>
                 {profile.avatarUrl && (
@@ -255,6 +310,36 @@ export function ProfileModal({
             </div>
           </div>
 
+          {/* Pick a single core (non-repeated) saved design as profile icon */}
+          {singleDesigns.length > 0 && (
+            <section className="rounded-2xl border border-white/10 bg-white/5 p-3">
+              <div className="mb-2 flex items-center gap-1.5 text-[11px] font-medium text-zinc-200">
+                <XeroEmoji code="1f3a8" size={13} />
+                <span>Or pick a saved single pattern as your icon</span>
+              </div>
+              <div className="flex gap-2 overflow-x-auto pb-1">
+                {singleDesigns.map((design) => (
+                  <button
+                    key={design.id}
+                    type="button"
+                    disabled={busyAvatar}
+                    title={`Use "${design.title}" as profile icon`}
+                    aria-label={`Use ${design.title} as profile icon`}
+                    onClick={() => void handleUseSingleDesignAsAvatar(design)}
+                    className="group relative h-12 w-12 shrink-0 overflow-hidden rounded-full border border-white/15 bg-zinc-900 transition hover:scale-105 hover:border-teal-400 disabled:opacity-45"
+                  >
+                    {/* eslint-disable-next-line @next/next/no-img-element */}
+                    <img
+                      src={design.previewUrl}
+                      alt={design.title}
+                      className="h-full w-full object-cover"
+                    />
+                  </button>
+                ))}
+              </div>
+            </section>
+          )}
+
           {/* Profile visibility */}
           <div className="flex items-center justify-between gap-3 rounded-2xl border border-white/10 bg-white/5 px-4 py-3">
             <div>
@@ -264,7 +349,7 @@ export function ProfileModal({
               <div className="text-[11px] text-zinc-400">
                 {profile.isPublic
                   ? 'Your handle and public designs are visible to everyone.'
-                  : 'Your profile is hidden. Toggle individual designs below to keep them private.'}
+                  : 'Your profile link is hidden. Toggle individual designs below to keep them private.'}
               </div>
             </div>
             <button
@@ -278,18 +363,15 @@ export function ProfileModal({
                   : 'border-white/15 bg-white/5 text-zinc-300'
               }`}
             >
-              {profile.isPublic ? (
-                <Globe className="h-3.5 w-3.5" aria-hidden="true" />
-              ) : (
-                <Lock className="h-3.5 w-3.5" aria-hidden="true" />
-              )}
+              <XeroEmoji code={profile.isPublic ? '1f310' : '1f512'} size={13} />
               <span>{profile.isPublic ? 'Public' : 'Private'}</span>
             </button>
           </div>
 
           {/* Saved content management */}
           <section className="border-t border-white/10 pt-4">
-            <div className="mb-2.5 flex items-center justify-between">
+            <div className="mb-2.5 flex items-center gap-1.5">
+              <XeroEmoji code="1f5bc" size={14} />
               <h3 className="text-[11px] font-semibold uppercase tracking-wider text-zinc-300">
                 Your Content ({designs.length})
               </h3>
@@ -341,7 +423,7 @@ export function ProfileModal({
                       </button>
                       <div className="text-[10px] text-zinc-400">
                         {design.isPublic ? 'Public' : 'Private'}
-                        {design.viewMode === 'tile' ? ' · Tiled' : ''}
+                        {design.viewMode === 'tile' ? ' · Tiled' : ' · Single'}
                       </div>
                     </div>
 
@@ -353,11 +435,7 @@ export function ProfileModal({
                         aria-label={design.isPublic ? `Make ${design.title} private` : `Make ${design.title} public`}
                         className="flex h-7 w-7 items-center justify-center rounded-full text-zinc-300 transition hover:bg-white/10 hover:text-white"
                       >
-                        {design.isPublic ? (
-                          <Globe className="h-3.5 w-3.5 text-teal-300" aria-hidden="true" />
-                        ) : (
-                          <Lock className="h-3.5 w-3.5 text-zinc-400" aria-hidden="true" />
-                        )}
+                        <XeroEmoji code={design.isPublic ? '1f310' : '1f512'} size={13} />
                       </button>
                       <button
                         type="button"
@@ -375,7 +453,7 @@ export function ProfileModal({
                         aria-label={`Delete ${design.title}`}
                         className="flex h-7 w-7 items-center justify-center rounded-full text-zinc-400 transition hover:bg-red-500/20 hover:text-red-300"
                       >
-                        <Trash2 className="h-3.5 w-3.5" aria-hidden="true" />
+                        <XeroEmoji code="1f5d1" size={14} />
                       </button>
                     </div>
                   </li>
@@ -387,7 +465,7 @@ export function ProfileModal({
           {/* Danger Zone: Delete account */}
           <section className="rounded-2xl border border-red-500/25 bg-red-500/5 p-3.5">
             <div className="flex items-start gap-2.5">
-              <AlertTriangle className="mt-0.5 h-4 w-4 shrink-0 text-red-400" aria-hidden="true" />
+              <XeroEmoji code="26a0" size={16} className="mt-0.5" />
               <div className="min-w-0 flex-1">
                 <h3 className="text-xs font-semibold text-red-200">Delete account</h3>
                 <p className="mt-0.5 text-[11px] leading-relaxed text-red-200/75">

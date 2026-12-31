@@ -10,7 +10,7 @@ Default print export is locked to **11 × 11 inches at 350 DPI** (`3850 × 3850 
 
 - **Exact 4-part congruent polygon models (`5 | 7 | 9`)**: Derived directly from [`dtq1997/polygon-dissection`](https://github.com/dtq1997/polygon-dissection) (`Apache-2.0`): inline **Pentagon** (`4π/5 = 144°`, `Q(τ)` coordinates, 28 components + 2 holes per layer), plus lazy-loaded **Heptagon** (`6π/7 ≈ 154.3°`, `public/models/heptagon.json`) and **Nonagon** (`8π/9 = 160°`, `public/models/nonagon.json`). All three split into 4 exact `25.00%` congruent layers (`Purple ↔ Gold`, `Red ↔ Teal`). Selecting any layer highlights it and flashes **Upload**; filled swatches show a top-left **X** badge to clear in one tap.
 - **Pinch zoom, twist rotate & double-click resets**: Drag to pan, scroll or two-finger pinch to zoom, and two-finger twist (or `Shift + scroll`) to rotate the active layer image — or the entire lattice in Tile View. Double-click `Gap X`, `Gap Y`, `Row Shift`, `Col Shift`, `Rotate`, or Adjust sliders to snap cleanly back to defaults.
-- **Full built-in documentation (`i`)**: Tapping the `i` button opens the complete guide, research attribution ([`dtq1997/polygon-dissection`](https://github.com/dtq1997/polygon-dissection)), and feature overview with zero emoji UI chrome. Made in SF with ❤️ by [maxi.grok.me](https://maxi.grok.me).
+- **Full built-in documentation (`i`)**: Tapping the `i` button opens the complete guide, research attribution ([`dtq1997/polygon-dissection`](https://github.com/dtq1997/polygon-dissection)), Terms & Conditions, data collection & removal instructions, and feature overview using bundled [`Xero Emoji`](https://github.com/maximusmaximus/xeroemoji) SVGs (CC BY 4.0). Made in SF with love by [maxi.grok.me](https://maxi.grok.me).
 - **Large Undo / Redo & click-off dismissal**: Prominent left/right Undo & Redo controls across both views (with `Ctrl/Cmd+Z` and `Ctrl/Cmd+Shift+Z`), gesture-level history coalescing, and click-anywhere-outside dismissal for every popover and modal.
 - **Exact Repeating Tiling & Alignment (`✓` / `Single | Tile`)**: Switch anytime to Tiled View where your active `5`, `7`, or `9`-gon tiles in **Interlock** (alternating upright/inverted along flush parallel edges), **Upright**, **Mirror**, or **Turn** (`4π/5`, `6π/7`, or `8π/9` rotational repeat) — with golden-ratio presets (**Flush**, **Golden**, **Drop**, **Overlap**, **Airy**), scale (`15%–100%`), linked or independent **Gap X / Gap Y** (`-50%` overlap to `+50%` spacing), alternate **Row Shift / Col Shift** stagger (`-50%` to `+50%`), and overall **rotation** (`-180°–180°`).
 - **Saved Model & Tiling State**: Saved designs persist your active polygon model (`5`/`7`/`9`), `Single`/`Tile` mode, and full tiling alignment settings so reopening restores the exact repeat.
@@ -21,7 +21,7 @@ Default print export is locked to **11 × 11 inches at 350 DPI** (`3850 × 3850 
   - **PNG**: 3850 × 3850 px lossless PNG with an injected `pHYs` chunk (`13780` px/m = **350 DPI**).
   - **PSD** (`ag-psd`): Multi-layer PSD (`Background`, `Teal Field`, `Red Shields`, `Gold Petals`, `Purple Core`) with tight per-layer pixel bounds (and tiled per-layer output in Tiled View).
   - **SVG** (Illustrator-native): 11 × 11 in (`viewBox="0 0 792 792"`) vector document with named layers, `<clipPath>` masks, explicit $D_5$ transform groups, and `<pattern>` repeats when exported from Tiled View.
-- **Save & Public Gallery**: Sign in with Google to save designs and publish them to the site gallery (falls back cleanly to browser-local storage and starter presets on previews without sign-in configured).
+- **Permanent Usernames, Profiles & Share Cards**: Sign in with Google to pick a **permanent unique `@username`** (with optional avatar upload right on first login — your Google name, email, and photo are never shown). Open **Profile** from the top-right menu to change your photo (or pick any saved single non-tiled pattern as your icon), toggle **Public / Private**, copy your public profile link (`/u/<username>`), manage/delete saved content, or permanently delete your account. Every saved design includes a **Share** view with downloadable **`1200×630` OG** and **`1600×900` X.com** cards plus Cloudflare Pages edge routes (`/s/<id>` and `/u/<username>`). Falls back cleanly to browser-local storage and starter presets on previews without sign-in configured.
 - **Ultra-minimal UI**: Icon-first floating bottom dock, keyboard shortcuts (`1`–`4`, `U`, `G`, `R`, `Enter`, `Ctrl/Cmd+Z`, `Esc`), ARIA labels, and progressive-disclosure `i` popovers for every view.
 
 ## Architecture & Hosting Choice
@@ -100,9 +100,12 @@ To enable Google Sign-In and the cloud community gallery:
 1. Create a Firebase project and register a Web App to get the 6 config values above.
 2. Enable **Authentication → Sign-in method → Google**, and add your local & Cloudflare Pages domains to **Authorized domains**.
 3. Create **Firestore Database** and **Cloud Storage**, then deploy the included security rules:
-   - [`firestore.rules`](firestore.rules) (public read for `isPublic == true`, owner-only write/delete)
-   - [`storage.rules`](storage.rules) (public read, owner-only image uploads under 5 MB)
-4. Add a composite Firestore index on `designs` for `isPublic` (ASC) + `createdAt` (DESC) when prompted by Firebase.
+   - [`firestore.rules`](firestore.rules) (public read for `isPublic == true` profiles/designs, immutable usernames, owner-only write/delete)
+   - [`storage.rules`](storage.rules) (public read, owner-only design uploads under 5 MB and profile avatars under 1 MB)
+4. Add composite Firestore indexes on `designs`:
+   - `isPublic` (ASC) + `createdAt` (DESC) — Community gallery
+   - `authorId` (ASC) + `createdAt` (DESC) — Mine / Profile list
+   - `authorId` (ASC) + `isPublic` (ASC) + `createdAt` (DESC) — Public profile pages (`/u/<username>`)
 
 When those variables are omitted, the app seamlessly falls back to local browser storage (`IndexedDB`) plus built-in procedural starter presets.
 
@@ -162,6 +165,8 @@ Connect this repository in the Cloudflare Dashboard with:
 - [x] GitHub Actions CI/CD + Cloudflare Pages configuration (`wrangler.jsonc`, `public/_headers`)
 - [x] Unit tests for geometry, $D_5$ hit-testing, PNG DPI chunk injection, and SVG generation
 
-## License
+## Attribution & License
 
-MIT
+- Polygon dissection coordinates: [`dtq1997/polygon-dissection`](https://github.com/dtq1997/polygon-dissection) (`Apache-2.0`).
+- Bundled UI icons (`public/xero-emoji/`, pinned `v1.0.2`): **Xero Emoji** by Max Infeld, [`CC BY 4.0`](https://github.com/maximusmaximus/xeroemoji).
+- Application code: **MIT**.
