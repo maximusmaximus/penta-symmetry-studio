@@ -35,12 +35,15 @@ import {
   resolveExportSpec,
   type ExportSettings,
 } from '@/lib/export/options';
+import { generateShareCards } from '@/lib/export/shareCards';
 import {
   deleteDesign,
+  fetchPublicDesignById,
   fetchPublicGallery,
   fetchUserDesigns,
   loadDesignIntoStudio,
   saveDesign,
+  updateDesignVisibility,
   type DesignRecord,
 } from '@/lib/firebase/gallery';
 import { MODEL_IDS, SECTION_IDS, type PolygonModelId, type SectionId } from '@/lib/geometry/constants';
@@ -52,7 +55,10 @@ import { useAuth } from './AuthProvider';
 import { ExportMenu, type ExportFormat } from './ExportMenu';
 import { FloatingToolbar } from './FloatingToolbar';
 import { GalleryModal } from './GalleryModal';
+import { ProfileModal } from './ProfileModal';
+import { ProfileSetupModal } from './ProfileSetupModal';
 import { SaveModal } from './SaveModal';
+import { ShareModal } from './ShareModal';
 import { StudioCanvas } from './StudioCanvas';
 import { StudioDocsModal } from './StudioDocsModal';
 import { TileControls } from './TileControls';
@@ -61,7 +67,19 @@ import { UndoRedoControls } from './UndoRedoControls';
 import { ViewModeToggle } from './ViewModeToggle';
 
 export function StudioShell() {
-  const { user, firebaseReady, authError, signIn, signInPopupOnly, clearError } = useAuth();
+  const {
+    user,
+    profile,
+    needsUsername,
+    firebaseReady,
+    authError,
+    signIn,
+    signInPopupOnly,
+    signOut,
+    reauthenticate,
+    setProfile,
+    clearError,
+  } = useAuth();
   const [state, setState] = useState<StudioState>(() => createInitialStudioState());
   const stateRef = useRef(state);
   stateRef.current = state;
@@ -82,6 +100,13 @@ export function StudioShell() {
 
   const [galleryOpen, setGalleryOpen] = useState(false);
   const [docsOpen, setDocsOpen] = useState(false);
+  const [profileOpen, setProfileOpen] = useState(false);
+  const [profileDesigns, setProfileDesigns] = useState<DesignRecord[]>([]);
+  const [profileDesignsLoading, setProfileDesignsLoading] = useState(false);
+  const [shareState, setShareState] = useState<{
+    design: DesignRecord;
+    initialCards?: { ogBlob: Blob; xBlob: Blob } | null;
+  } | null>(null);
   const [loadingModel, setLoadingModel] = useState<PolygonModelId | null>(null);
   const [galleryTab, setGalleryTab] = useState<'community' | 'mine'>('community');
   const [galleryItems, setGalleryItems] = useState<DesignRecord[]>([]);
@@ -348,20 +373,48 @@ export function StudioShell() {
   const handleConfirmSave = useCallback(
     async (title: string, isPublic: boolean) => {
       if (!savePreviewBlob) return;
+      if (user && !profile) {
+        notify('Choose your permanent username first.');
+        return;
+      }
       // Never start a sign-in from Save: a redirect fallback would reload the page and lose
       // unsaved work. Signed-out users save in this browser, or sign in from the Save dialog
       // with a pop-up first.
       const activeUser = user;
+      const authorUsername = activeUser ? profile?.username : 'Local Browser';
+      const authorAvatarUrl = activeUser ? profile?.avatarUrl ?? null : null;
       setSaving(true);
       try {
+        let generatedCards: { ogBlob: Blob; xBlob: Blob } | null = null;
+        try {
+          const cards = await generateShareCards({
+            previewSource: savePreviewBlob,
+            title,
+            authorUsername: authorUsername || 'Creator',
+            modelId: stateRef.current.modelId,
+            tiled: stateRef.current.viewMode === 'tile',
+            backgroundColor: stateRef.current.backgroundColor,
+          });
+          URL.revokeObjectURL(cards.ogUrl);
+          URL.revokeObjectURL(cards.xUrl);
+          generatedCards = { ogBlob: cards.ogBlob, xBlob: cards.xBlob };
+        } catch {
+          // Non-fatal: still save the design cleanly even if card generation fails.
+        }
+
         const record = await saveDesign({
           state: stateRef.current,
           title,
           isPublic,
           user: activeUser,
           previewBlob: savePreviewBlob,
+          authorUsername,
+          authorAvatarUrl,
+          ogBlob: isPublic ? generatedCards?.ogBlob ?? null : null,
+          xBlob: isPublic ? generatedCards?.xBlob ?? null : null,
         });
         setSaveOpen(false);
+        setShareState({ design: record, initialCards: generatedCards });
         notify(
           record.storageMode === 'cloud'
             ? isPublic
@@ -375,7 +428,7 @@ export function StudioShell() {
         setSaving(false);
       }
     },
-    [notify, savePreviewBlob, user],
+    [notify, profile, savePreviewBlob, user],
   );
 
   const handleSaveModalSignIn = useCallback(async () => {
@@ -470,6 +523,7 @@ export function StudioShell() {
       try {
         await deleteDesign(design, user);
         setGalleryItems((prev) => prev.filter((item) => item.id !== design.id));
+        setProfileDesigns((prev) => prev.filter((item) => item.id !== design.id));
         notify('Deleted');
       } catch (err) {
         notify(err instanceof Error ? err.message : 'Delete failed');
@@ -477,6 +531,56 @@ export function StudioShell() {
     },
     [notify, user],
   );
+
+  const handleOpenProfile = useCallback(async () => {
+    setOpenPanel(null);
+    setGalleryOpen(false);
+    setProfileOpen(true);
+    setProfileDesignsLoading(true);
+    try {
+      const list = await fetchUserDesigns(user?.uid ?? null);
+      setProfileDesigns(list);
+    } catch {
+      notify('Could not load saved patterns');
+    } finally {
+      setProfileDesignsLoading(false);
+    }
+  }, [notify, user?.uid]);
+
+  const handleToggleDesignVisibility = useCallback(
+    async (design: DesignRecord, nextPublic: boolean) => {
+      try {
+        await updateDesignVisibility(design, nextPublic, user);
+        setProfileDesigns((prev) =>
+          prev.map((item) => (item.id === design.id ? { ...item, isPublic: nextPublic } : item)),
+        );
+        setGalleryItems((prev) =>
+          prev.map((item) => (item.id === design.id ? { ...item, isPublic: nextPublic } : item)),
+        );
+        notify(nextPublic ? 'Now public' : 'Now private');
+      } catch (err) {
+        notify(err instanceof Error ? err.message : 'Could not update visibility');
+      }
+    },
+    [notify, user],
+  );
+
+  // Auto-open a shared design link (`?design=<id>`).
+  const loadedQueryDesignRef = useRef(false);
+  useEffect(() => {
+    if (loadedQueryDesignRef.current || typeof window === 'undefined') return;
+    const params = new URLSearchParams(window.location.search);
+    const sharedId = params.get('design');
+    if (!sharedId) return;
+    loadedQueryDesignRef.current = true;
+    void fetchPublicDesignById(sharedId).then((design) => {
+      if (!design) {
+        notify('Shared design is private or unavailable');
+        return;
+      }
+      void handleLoadDesign(design);
+    });
+  }, [handleLoadDesign, notify]);
 
   // Global keyboard shortcuts (ignored inside text inputs).
   useEffect(() => {
@@ -626,7 +730,7 @@ export function StudioShell() {
 
       {/* Top-right account pill */}
       <div className="fixed right-4 top-4 z-20 sm:right-5 sm:top-5">
-        <AuthMenu onNotify={notify} />
+        <AuthMenu onOpenProfile={() => void handleOpenProfile()} onNotify={notify} />
       </div>
 
       {/* Large Undo (left) & Redo (right) buttons visible in both views */}
@@ -749,8 +853,55 @@ export function StudioShell() {
           onChangeTab={handleChangeGalleryTab}
           onSignIn={() => void handleGallerySignIn()}
           onLoad={(design) => void handleLoadDesign(design)}
+          onShare={(design) => setShareState({ design, initialCards: null })}
           onDelete={(design) => void handleDeleteDesign(design)}
           onClose={() => setGalleryOpen(false)}
+        />
+      )}
+
+      {profileOpen && user && profile && (
+        <ProfileModal
+          user={user}
+          profile={profile}
+          designs={profileDesigns}
+          designsLoading={profileDesignsLoading}
+          onProfileChange={setProfile}
+          onOpenDesign={(design) => void handleLoadDesign(design)}
+          onShareDesign={(design) => setShareState({ design, initialCards: null })}
+          onDeleteDesign={(design) => void handleDeleteDesign(design)}
+          onToggleDesignVisibility={(design, nextPublic) =>
+            void handleToggleDesignVisibility(design, nextPublic)
+          }
+          onReauthenticate={reauthenticate}
+          onAccountDeleted={() => {
+            setProfileOpen(false);
+            setProfile(null);
+            setProfileDesigns([]);
+            setGalleryItems([]);
+            notify('Account and all saved content deleted.');
+          }}
+          onNotify={notify}
+          onClose={() => setProfileOpen(false)}
+        />
+      )}
+
+      {shareState && (
+        <ShareModal
+          design={shareState.design}
+          initialCards={shareState.initialCards}
+          onNotify={notify}
+          onClose={() => setShareState(null)}
+        />
+      )}
+
+      {needsUsername && user && (
+        <ProfileSetupModal
+          user={user}
+          onComplete={(created) => {
+            setProfile(created);
+            notify(`Welcome, @${created.username}`);
+          }}
+          onSignOut={() => void signOut()}
         />
       )}
 

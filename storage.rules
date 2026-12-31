@@ -3,13 +3,27 @@ rules_version = '2';
 service firebase.storage {
   match /b/{bucket}/o {
     match /designs/{userId}/{designId}/{fileName} {
-      // Community previews and textures are readable for gallery display & remixing.
+      // Community previews, social share cards, and textures are readable for gallery display & remixing.
       allow read: if true;
 
       // Owner-only uploads, restricted to image types under 5 MB.
       allow write: if request.auth != null
                    && request.auth.uid == userId
                    && request.resource.size < 5 * 1024 * 1024
+                   && request.resource.contentType.matches('image/.*');
+
+      allow delete: if request.auth != null
+                    && request.auth.uid == userId;
+    }
+
+    match /avatars/{userId}/{fileName} {
+      // Uploaded profile avatars (never Google account photos) are readable for public attribution.
+      allow read: if true;
+
+      // Owner-only uploads, restricted to image types under 1 MB.
+      allow write: if request.auth != null
+                   && request.auth.uid == userId
+                   && request.resource.size < 1 * 1024 * 1024
                    && request.resource.contentType.matches('image/.*');
 
       allow delete: if request.auth != null

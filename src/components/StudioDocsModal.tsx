@@ -3,16 +3,19 @@
 import { useEffect } from 'react';
 import { X } from 'lucide-react';
 import { POLYGON_DISSECTION_REPO_URL } from '@/lib/geometry/constants';
+import { XeroEmoji, type XeroEmojiCode } from './XeroEmoji';
 
 interface StudioDocsModalProps {
   onClose: () => void;
 }
 
 const DOC_SECTIONS: readonly {
+  emoji: XeroEmojiCode;
   heading: string;
   items: readonly string[];
 }[] = [
   {
+    emoji: '1f3a8',
     heading: 'Composition & Layers',
     items: [
       'Switch between three exact Lean-verified 4-part dissections in the top-left header: Pentagon (5, 4π/5), Heptagon (7, 6π/7), and Nonagon (9, 8π/9).',
@@ -23,6 +26,7 @@ const DOC_SECTIONS: readonly {
     ],
   },
   {
+    emoji: '1f50d',
     heading: 'Zoom, Rotate & Pan',
     items: [
       'Drag on the canvas to pan the selected layer image.',
@@ -31,6 +35,7 @@ const DOC_SECTIONS: readonly {
     ],
   },
   {
+    emoji: '1f536',
     heading: 'Tiling & Alignment',
     items: [
       'Switch between Single and Tile using the pill above the bottom menu, or press the Check button (Enter) when finished composing.',
@@ -41,6 +46,7 @@ const DOC_SECTIONS: readonly {
     ],
   },
   {
+    emoji: '2328',
     heading: 'History & Shortcuts',
     items: [
       'Large Undo (left) and Redo (right) buttons stay available in both Single and Tile views.',
@@ -49,14 +55,34 @@ const DOC_SECTIONS: readonly {
     ],
   },
   {
-    heading: 'Save & Community Gallery',
+    emoji: '1f464',
+    heading: 'Save, Profiles & Sharing',
     items: [
-      'Sign in with Google to save your designs online and publish them to the Community gallery.',
-      'Toggle Public to publish on the site or Private to keep a piece under Mine.',
-      'Saved pieces store your active polygon model (5, 7, or 9), Single/Tile view, and all spacing/alignment settings so reopening restores the exact composition.',
+      'Sign in to pick a permanent unique username and optional profile icon. Your Google name, email, and Google photo are never shown publicly.',
+      'Open Profile from your account menu to upload a photo, pick any saved single core pattern as your icon, switch your profile between Public and Private, copy your public profile link, delete any saved pattern, or delete your account.',
+      'Every saved design opens a Share view with a copyable link plus downloadable OG (1200x630) and X.com (1600x900) preview cards.',
     ],
   },
   {
+    emoji: '1f4dc',
+    heading: 'Terms & Conditions',
+    items: [
+      'You keep all rights to artwork you upload and compositions you create. By marking a pattern Public, you grant permission to display it in the public gallery and social preview cards.',
+      'Do not upload unlawful, infringing, harmful, or abusive content. Public content may be removed if it violates these terms.',
+      'The studio is provided as-is without warranties. Exports and browser-local saves run on your device.',
+    ],
+  },
+  {
+    emoji: '1f512',
+    heading: 'Data Collected & Removal',
+    items: [
+      'What is collected: your sign-in account identifier (email used strictly for authentication, never displayed), your chosen permanent username, optional uploaded profile photo, artwork layer images you explicitly save, pattern settings (model, tiling, title, visibility), and browser-local storage if saving without signing in.',
+      'No tracking ads or third-party data resale. Unsaved canvas edits stay strictly inside your browser.',
+      'How to remove your data: delete individual designs anytime in Profile or Gallery -> Mine; flip any pattern or your profile to Private; or use Profile -> Delete account to permanently erase your account, username reservation, profile photo, and every saved design and uploaded image.',
+    ],
+  },
+  {
+    emoji: '1f4e5',
     heading: 'Download & Print Export',
     items: [
       'Choose Square, Portrait, or Landscape orientation to flip dimensions automatically.',
@@ -118,15 +144,16 @@ export function StudioDocsModal({ onClose }: StudioDocsModalProps) {
           </button>
         </div>
 
-        {/* Scrollable docs body (zero emojis, clean dividers) */}
+        {/* Scrollable docs body with Xero Emoji section breaks */}
         <div className="space-y-4 overflow-y-auto px-5 py-4 text-xs leading-relaxed">
           {DOC_SECTIONS.map((section, idx) => (
             <section
               key={section.heading}
               className={idx > 0 ? 'border-t border-white/10 pt-4' : ''}
             >
-              <h3 className="mb-2 text-[11px] font-semibold uppercase tracking-wider text-zinc-200">
-                {section.heading}
+              <h3 className="mb-2 flex items-center gap-2 text-[11px] font-semibold uppercase tracking-wider text-zinc-200">
+                <XeroEmoji code={section.emoji} size={15} />
+                <span>{section.heading}</span>
               </h3>
               <ul className="space-y-1.5 text-zinc-400">
                 {section.items.map((item, i) => (
@@ -143,8 +170,9 @@ export function StudioDocsModal({ onClose }: StudioDocsModalProps) {
           ))}
 
           <section className="border-t border-white/10 pt-4">
-            <h3 className="mb-2 text-[11px] font-semibold uppercase tracking-wider text-zinc-200">
-              Research &amp; Attribution
+            <h3 className="mb-2 flex items-center gap-2 text-[11px] font-semibold uppercase tracking-wider text-zinc-200">
+              <XeroEmoji code="1f4da" size={15} />
+              <span>Research &amp; Attribution</span>
             </h3>
             <p className="text-zinc-400">
               Based on the research{' '}
@@ -156,15 +184,50 @@ export function StudioDocsModal({ onClose }: StudioDocsModalProps) {
               >
                 github.com/dtq1997/polygon-dissection
               </a>{' '}
-              (Apache-2.0 License). Exact Q(tau) coordinates and 4π/5 (144°) rotation isometries
-              power both the 4-part pentagon dissection and repeating tiling alignment options.
+              (Apache-2.0 License). Exact Q(tau) coordinates and 4π/5 (144°), 6π/7, and 8π/9
+              rotation isometries power the 4-part dissections and repeating tiling options.
+            </p>
+            <p className="mt-2 text-zinc-400">
+              Icons include{' '}
+              <a
+                href="https://github.com/maximusmaximus/xeroemoji"
+                target="_blank"
+                rel="noopener noreferrer"
+                className="font-medium text-zinc-200 underline decoration-white/30 underline-offset-2 transition hover:text-white hover:decoration-white"
+              >
+                Xero Emoji by Max Infeld
+              </a>{' '}
+              (CC BY 4.0).
+            </p>
+            <p className="mt-2 text-zinc-400">
+              Source &amp; live site:{' '}
+              <a
+                href="https://github.com/maximusmaximus/penta-symmetry-studio"
+                target="_blank"
+                rel="noopener noreferrer"
+                className="font-medium text-zinc-200 underline decoration-white/30 underline-offset-2 transition hover:text-white hover:decoration-white"
+              >
+                github.com/maximusmaximus/penta-symmetry-studio
+              </a>{' '}
+              (MIT) ·{' '}
+              <a
+                href="https://penta-symmetry-studio.pages.dev/"
+                target="_blank"
+                rel="noopener noreferrer"
+                className="font-medium text-zinc-200 underline decoration-white/30 underline-offset-2 transition hover:text-white hover:decoration-white"
+              >
+                penta-symmetry-studio.pages.dev
+              </a>
+              .
             </p>
           </section>
         </div>
 
         {/* Footer */}
         <div className="border-t border-white/10 px-5 py-3 text-center text-[11px] text-zinc-400">
-          Made in SF with ❤️ by{' '}
+          Made in SF with{' '}
+          <XeroEmoji code="2764" size={13} alt="love" className="-mt-0.5" />{' '}
+          by{' '}
           <a
             href="https://maxi.grok.me"
             target="_blank"

@@ -2,6 +2,53 @@ rules_version = '2';
 
 service cloud.firestore {
   match /databases/{database}/documents {
+    match /users/{userId} {
+      // Public profiles are readable by everyone; private profiles only by their owner.
+      allow read: if resource.data.isPublic == true
+                  || (request.auth != null && request.auth.uid == userId);
+
+      // Permanent username claimed once inside a transaction alongside /usernames/{usernameLower}.
+      allow create: if request.auth != null
+                    && request.auth.uid == userId
+                    && request.resource.data.uid == request.auth.uid
+                    && request.resource.data.username is string
+                    && request.resource.data.username.matches('^[A-Za-z0-9_]{3,20}$')
+                    && request.resource.data.usernameLower is string
+                    && request.resource.data.usernameLower == request.resource.data.username.lower()
+                    && request.resource.data.isPublic is bool
+                    && existsAfter(/databases/$(database)/documents/usernames/$(request.resource.data.usernameLower))
+                    && getAfter(/databases/$(database)/documents/usernames/$(request.resource.data.usernameLower)).data.uid == request.auth.uid;
+
+      // Username, usernameLower, uid, and createdAt are permanently immutable.
+      allow update: if request.auth != null
+                    && request.auth.uid == userId
+                    && request.resource.data.uid == resource.data.uid
+                    && request.resource.data.username == resource.data.username
+                    && request.resource.data.usernameLower == resource.data.usernameLower
+                    && request.resource.data.createdAt == resource.data.createdAt
+                    && request.resource.data.isPublic is bool;
+
+      allow delete: if request.auth != null
+                    && request.auth.uid == userId;
+    }
+
+    match /usernames/{handle} {
+      // Reservation records store only { uid, createdAt } (never email or Google name).
+      allow read: if true;
+
+      allow create: if request.auth != null
+                    && handle.matches('^[a-z0-9_]{3,20}$')
+                    && request.resource.data.uid == request.auth.uid
+                    && !exists(/databases/$(database)/documents/usernames/$(handle));
+
+      // Usernames can never be reassigned or renamed.
+      allow update: if false;
+
+      // Only the owning account may release its handle during account deletion.
+      allow delete: if request.auth != null
+                    && resource.data.uid == request.auth.uid;
+    }
+
     match /designs/{designId} {
       // Public designs are readable by everyone; private designs only by their owner.
       allow read: if resource.data.isPublic == true

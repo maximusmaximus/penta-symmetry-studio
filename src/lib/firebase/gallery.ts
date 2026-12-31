@@ -4,11 +4,13 @@ import {
   collection,
   deleteDoc,
   doc,
+  getDoc,
   getDocs,
   limit,
   orderBy,
   query,
   serverTimestamp,
+  updateDoc,
   where,
   type Timestamp,
 } from 'firebase/firestore';
@@ -63,6 +65,8 @@ export interface DesignRecord {
   authorName: string;
   authorPhotoURL?: string | null;
   previewUrl: string;
+  ogCardUrl?: string;
+  xCardUrl?: string;
   isPublic: boolean;
   createdAt: number;
   backgroundColor: string;
@@ -169,8 +173,18 @@ export async function saveDesign(params: {
   isPublic: boolean;
   user: User | null;
   previewBlob: Blob;
+  /** Chosen permanent username (never Google displayName/email). */
+  authorUsername?: string;
+  /** Optional uploaded profile avatar URL (never Google photoURL). */
+  authorAvatarUrl?: string | null;
+  /** Optional pre-rendered 1200x630 Open Graph card JPEG. */
+  ogBlob?: Blob | null;
+  /** Optional pre-rendered 1600x900 X.com card JPEG. */
+  xBlob?: Blob | null;
 }): Promise<DesignRecord> {
   const cleanTitle = params.title.trim().slice(0, 80) || 'Untitled Pattern';
+  const safeAuthor = params.authorUsername?.trim().replace(/^@+/, '').slice(0, 20) || 'Creator';
+  const safeAvatar = params.authorAvatarUrl ?? null;
   const db = getFirebaseDb();
   const storage = getFirebaseStorage();
 
@@ -181,6 +195,20 @@ export async function saveDesign(params: {
     const previewRef = ref(storage, `designs/${userId}/${designKey}/preview.jpg`);
     await uploadBytes(previewRef, params.previewBlob, { contentType: 'image/jpeg' });
     const previewUrl = await getDownloadURL(previewRef);
+
+    let ogCardUrl: string | undefined;
+    if (params.ogBlob) {
+      const ogRef = ref(storage, `designs/${userId}/${designKey}/og.jpg`);
+      await uploadBytes(ogRef, params.ogBlob, { contentType: 'image/jpeg' });
+      ogCardUrl = await getDownloadURL(ogRef);
+    }
+
+    let xCardUrl: string | undefined;
+    if (params.xBlob) {
+      const xRef = ref(storage, `designs/${userId}/${designKey}/x-card.jpg`);
+      await uploadBytes(xRef, params.xBlob, { contentType: 'image/jpeg' });
+      xCardUrl = await getDownloadURL(xRef);
+    }
 
     const sectionConfigs: Partial<Record<SectionId, DesignSectionMetadata>> = {};
     for (const id of SECTION_IDS) {
@@ -202,9 +230,11 @@ export async function saveDesign(params: {
     const docRef = await addDoc(collection(db, 'designs'), {
       title: cleanTitle,
       authorId: userId,
-      authorName: params.user.displayName || 'Creator',
-      authorPhotoURL: params.user.photoURL || null,
+      authorName: safeAuthor,
+      authorPhotoURL: safeAvatar,
       previewUrl,
+      ...(ogCardUrl ? { ogCardUrl } : {}),
+      ...(xCardUrl ? { xCardUrl } : {}),
       isPublic: params.isPublic,
       backgroundColor: params.state.backgroundColor,
       modelId: params.state.modelId,
@@ -219,9 +249,11 @@ export async function saveDesign(params: {
       id: docRef.id,
       title: cleanTitle,
       authorId: userId,
-      authorName: params.user.displayName || 'Creator',
-      authorPhotoURL: params.user.photoURL || null,
+      authorName: safeAuthor,
+      authorPhotoURL: safeAvatar,
       previewUrl,
+      ogCardUrl,
+      xCardUrl,
       isPublic: params.isPublic,
       createdAt: Date.now(),
       backgroundColor: params.state.backgroundColor,
@@ -291,6 +323,8 @@ export async function fetchPublicGallery(): Promise<DesignRecord[]> {
           authorName: String(data.authorName ?? 'Creator'),
           authorPhotoURL: (data.authorPhotoURL as string | null) ?? null,
           previewUrl: String(data.previewUrl ?? ''),
+          ogCardUrl: typeof data.ogCardUrl === 'string' ? data.ogCardUrl : undefined,
+          xCardUrl: typeof data.xCardUrl === 'string' ? data.xCardUrl : undefined,
           isPublic: Boolean(data.isPublic),
           createdAt: toTimestampMs(data.createdAt),
           backgroundColor: String(data.backgroundColor ?? '#0a0b0e'),
@@ -333,6 +367,8 @@ export async function fetchUserDesigns(userId: string | null): Promise<DesignRec
           authorName: String(data.authorName ?? 'Creator'),
           authorPhotoURL: (data.authorPhotoURL as string | null) ?? null,
           previewUrl: String(data.previewUrl ?? ''),
+          ogCardUrl: typeof data.ogCardUrl === 'string' ? data.ogCardUrl : undefined,
+          xCardUrl: typeof data.xCardUrl === 'string' ? data.xCardUrl : undefined,
           isPublic: Boolean(data.isPublic),
           createdAt: toTimestampMs(data.createdAt),
           backgroundColor: String(data.backgroundColor ?? '#0a0b0e'),
@@ -350,6 +386,68 @@ export async function fetchUserDesigns(userId: string | null): Promise<DesignRec
   }
 
   return (await listLocalDesigns()).map(mapLocalToRecord);
+}
+
+export async function fetchPublicDesignById(designId: string): Promise<DesignRecord | null> {
+  if (!designId || designId.startsWith('local-')) {
+    if (designId.startsWith('local-')) {
+      const found = (await listLocalDesigns()).find((d) => d.id === designId);
+      return found ? mapLocalToRecord(found) : null;
+    }
+    return null;
+  }
+  const db = getFirebaseDb();
+  if (!isFirebaseConfigured() || !db) return null;
+  try {
+    const snap = await getDoc(doc(db, 'designs', designId));
+    if (!snap.exists()) return null;
+    const data = snap.data();
+    return {
+      id: snap.id,
+      title: String(data.title ?? 'Untitled'),
+      authorId: String(data.authorId ?? ''),
+      authorName: String(data.authorName ?? 'Creator'),
+      authorPhotoURL: (data.authorPhotoURL as string | null) ?? null,
+      previewUrl: String(data.previewUrl ?? ''),
+      ogCardUrl: typeof data.ogCardUrl === 'string' ? data.ogCardUrl : undefined,
+      xCardUrl: typeof data.xCardUrl === 'string' ? data.xCardUrl : undefined,
+      isPublic: Boolean(data.isPublic),
+      createdAt: toTimestampMs(data.createdAt),
+      backgroundColor: String(data.backgroundColor ?? '#0a0b0e'),
+      modelId: isPolygonModelId(data.modelId) ? data.modelId : ('pentagon' as PolygonModelId),
+      viewMode: data.viewMode === 'tile' ? ('tile' as ViewMode) : ('compose' as ViewMode),
+      tile: normalizeTileSettings(data.tile),
+      sectionConfigs: (data.sectionConfigs as Partial<Record<SectionId, DesignSectionMetadata>>) ?? {},
+      storageMode: 'cloud',
+      storagePath: typeof data.storagePath === 'string' ? data.storagePath : undefined,
+    };
+  } catch {
+    return null;
+  }
+}
+
+export async function updateDesignVisibility(
+  design: DesignRecord,
+  isPublic: boolean,
+  user: User | null,
+): Promise<void> {
+  if (design.storageMode === 'local') {
+    const all = await listLocalDesigns();
+    const target = all.find((d) => d.id === design.id);
+    if (target) {
+      await saveLocalDesign({ ...target, isPublic });
+    }
+    return;
+  }
+  if (design.storageMode !== 'cloud') return;
+  if (!user || user.uid !== design.authorId) {
+    throw new Error('Only the owner can update this design.');
+  }
+  const db = getFirebaseDb();
+  if (!isFirebaseConfigured() || !db) {
+    throw new Error('Design updates are not available right now.');
+  }
+  await updateDoc(doc(db, 'designs', design.id), { isPublic });
 }
 
 export const DELETE_FILES_FAILED_MESSAGE =

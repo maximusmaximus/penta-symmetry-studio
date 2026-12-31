@@ -2,6 +2,7 @@ import {
   GoogleAuthProvider,
   getRedirectResult,
   onAuthStateChanged,
+  reauthenticateWithPopup,
   signInWithPopup,
   signInWithRedirect,
   signOut,
@@ -75,4 +76,12 @@ export async function signOutUser(): Promise<void> {
   const auth = getFirebaseAuth();
   if (!auth) return;
   await signOut(auth);
+}
+
+/**
+ * Re-confirms the user's identity via popup before permanent account deletion so deletion
+ * completes in a single step without leaving orphaned records behind.
+ */
+export async function reauthenticateUser(user: User): Promise<void> {
+  await reauthenticateWithPopup(user, createGoogleProvider());
 }
