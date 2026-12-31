@@ -59,7 +59,7 @@ const DOC_SECTIONS: readonly {
     heading: 'Save, Profiles & Sharing',
     items: [
       'Sign in to pick a permanent unique username and optional profile icon. Your Google name, email, and Google photo are never shown publicly.',
-      'Open Profile from your account menu to upload a photo, pick any saved single core pattern as your icon, switch your profile between Public and Private, copy your public profile link, delete any saved pattern, or delete your account.',
+      'Open Profile from your account menu to upload a new photo, pick the initial single shape from any saved design (including tiles) as your icon, switch your profile between Public and Private, copy your public profile link, delete any saved pattern, or delete your account.',
       'Every saved design opens a Share view with a copyable link plus downloadable OG (1200x630) and X.com (1600x900) preview cards.',
     ],
   },
@@ -68,6 +68,7 @@ const DOC_SECTIONS: readonly {
     heading: 'Terms & Conditions',
     items: [
       'You keep all rights to artwork you upload and compositions you create. By marking a pattern Public, you grant permission to display it in the public gallery and social preview cards.',
+      'Your sign-in account information may also be used to log into other products or services offered by the creators of this project.',
       'Do not upload unlawful, infringing, harmful, or abusive content. Public content may be removed if it violates these terms.',
       'The studio is provided as-is without warranties. Exports and browser-local saves run on your device.',
     ],
@@ -76,7 +77,7 @@ const DOC_SECTIONS: readonly {
     emoji: '1f512',
     heading: 'Data Collected & Removal',
     items: [
-      'What is collected: your sign-in account identifier (email used strictly for authentication, never displayed), your chosen permanent username, optional uploaded profile photo, artwork layer images you explicitly save, pattern settings (model, tiling, title, visibility), and browser-local storage if saving without signing in.',
+      'What is collected: your sign-in account identifier (email used for authentication and potentially for signing into other products or services offered by the creators of this project — never displayed publicly), your chosen permanent username, optional uploaded profile photo, artwork layer images you explicitly save, pattern settings (model, tiling, title, visibility), and browser-local storage if saving without signing in.',
       'No tracking ads or third-party data resale. Unsaved canvas edits stay strictly inside your browser.',
       'How to remove your data: delete individual designs anytime in Profile or Gallery -> Mine; flip any pattern or your profile to Private; or use Profile -> Delete account to permanently erase your account, username reservation, profile photo, and every saved design and uploaded image.',
     ],

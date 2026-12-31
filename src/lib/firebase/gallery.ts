@@ -65,6 +65,8 @@ export interface DesignRecord {
   authorName: string;
   authorPhotoURL?: string | null;
   previewUrl: string;
+  /** Preview of the initial single (non-tiled) polygon shape used to build the design/tile. */
+  singlePreviewUrl?: string;
   ogCardUrl?: string;
   xCardUrl?: string;
   isPublic: boolean;
@@ -110,6 +112,7 @@ async function buildDemoGallery(): Promise<DesignRecord[]> {
         authorId: 'studio',
         authorName: meta.author,
         previewUrl,
+        singlePreviewUrl: previewUrl,
         isPublic: true,
         createdAt: Date.now() - (i + 1) * 86_400_000,
         backgroundColor: meta.bg,
@@ -148,6 +151,7 @@ function mapLocalToRecord(item: StoredLocalDesign): DesignRecord {
     authorId: item.authorId,
     authorName: item.authorName,
     previewUrl: item.previewDataUrl,
+    singlePreviewUrl: item.singlePreviewDataUrl ?? (item.viewMode === 'tile' ? undefined : item.previewDataUrl),
     isPublic: item.isPublic,
     createdAt: item.createdAt,
     backgroundColor: item.backgroundColor,
@@ -173,6 +177,8 @@ export async function saveDesign(params: {
   isPublic: boolean;
   user: User | null;
   previewBlob: Blob;
+  /** Optional preview JPEG of the single (non-tiled) core shape when saving from Tile view. */
+  singlePreviewBlob?: Blob | null;
   /** Chosen permanent username (never Google displayName/email). */
   authorUsername?: string;
   /** Optional uploaded profile avatar URL (never Google photoURL). */
@@ -195,6 +201,13 @@ export async function saveDesign(params: {
     const previewRef = ref(storage, `designs/${userId}/${designKey}/preview.jpg`);
     await uploadBytes(previewRef, params.previewBlob, { contentType: 'image/jpeg' });
     const previewUrl = await getDownloadURL(previewRef);
+
+    let singlePreviewUrl = previewUrl;
+    if (params.singlePreviewBlob) {
+      const singleRef = ref(storage, `designs/${userId}/${designKey}/single-preview.jpg`);
+      await uploadBytes(singleRef, params.singlePreviewBlob, { contentType: 'image/jpeg' });
+      singlePreviewUrl = await getDownloadURL(singleRef);
+    }
 
     let ogCardUrl: string | undefined;
     if (params.ogBlob) {
@@ -233,6 +246,7 @@ export async function saveDesign(params: {
       authorName: safeAuthor,
       authorPhotoURL: safeAvatar,
       previewUrl,
+      singlePreviewUrl,
       ...(ogCardUrl ? { ogCardUrl } : {}),
       ...(xCardUrl ? { xCardUrl } : {}),
       isPublic: params.isPublic,
@@ -252,6 +266,7 @@ export async function saveDesign(params: {
       authorName: safeAuthor,
       authorPhotoURL: safeAvatar,
       previewUrl,
+      singlePreviewUrl,
       ogCardUrl,
       xCardUrl,
       isPublic: params.isPublic,
@@ -269,6 +284,9 @@ export async function saveDesign(params: {
   // Local browser fallback (works seamlessly when Firebase keys are unset or user isn't signed in).
   const id = `local-${Date.now()}-${Math.random().toString(36).slice(2, 7)}`;
   const previewDataUrl = await blobToDataUrl(params.previewBlob);
+  const singlePreviewDataUrl = params.singlePreviewBlob
+    ? await blobToDataUrl(params.singlePreviewBlob)
+    : previewDataUrl;
   const localSections: StoredLocalDesign['sectionConfigs'] = {};
 
   for (const sectionId of SECTION_IDS) {
@@ -296,6 +314,7 @@ export async function saveDesign(params: {
     viewMode: params.state.viewMode,
     tile: { ...params.state.tile },
     previewDataUrl,
+    singlePreviewDataUrl,
     sectionConfigs: localSections,
   };
 
@@ -323,6 +342,12 @@ export async function fetchPublicGallery(): Promise<DesignRecord[]> {
           authorName: String(data.authorName ?? 'Creator'),
           authorPhotoURL: (data.authorPhotoURL as string | null) ?? null,
           previewUrl: String(data.previewUrl ?? ''),
+          singlePreviewUrl:
+            typeof data.singlePreviewUrl === 'string'
+              ? data.singlePreviewUrl
+              : data.viewMode === 'tile'
+                ? undefined
+                : String(data.previewUrl ?? ''),
           ogCardUrl: typeof data.ogCardUrl === 'string' ? data.ogCardUrl : undefined,
           xCardUrl: typeof data.xCardUrl === 'string' ? data.xCardUrl : undefined,
           isPublic: Boolean(data.isPublic),
@@ -367,6 +392,12 @@ export async function fetchUserDesigns(userId: string | null): Promise<DesignRec
           authorName: String(data.authorName ?? 'Creator'),
           authorPhotoURL: (data.authorPhotoURL as string | null) ?? null,
           previewUrl: String(data.previewUrl ?? ''),
+          singlePreviewUrl:
+            typeof data.singlePreviewUrl === 'string'
+              ? data.singlePreviewUrl
+              : data.viewMode === 'tile'
+                ? undefined
+                : String(data.previewUrl ?? ''),
           ogCardUrl: typeof data.ogCardUrl === 'string' ? data.ogCardUrl : undefined,
           xCardUrl: typeof data.xCardUrl === 'string' ? data.xCardUrl : undefined,
           isPublic: Boolean(data.isPublic),
@@ -409,6 +440,12 @@ export async function fetchPublicDesignById(designId: string): Promise<DesignRec
       authorName: String(data.authorName ?? 'Creator'),
       authorPhotoURL: (data.authorPhotoURL as string | null) ?? null,
       previewUrl: String(data.previewUrl ?? ''),
+      singlePreviewUrl:
+        typeof data.singlePreviewUrl === 'string'
+          ? data.singlePreviewUrl
+          : data.viewMode === 'tile'
+            ? undefined
+            : String(data.previewUrl ?? ''),
       ogCardUrl: typeof data.ogCardUrl === 'string' ? data.ogCardUrl : undefined,
       xCardUrl: typeof data.xCardUrl === 'string' ? data.xCardUrl : undefined,
       isPublic: Boolean(data.isPublic),
@@ -562,4 +599,33 @@ export async function loadDesignIntoStudio(
     assets,
     transforms,
   };
+}
+
+/**
+ * Renders the initial single (non-tiled) core polygon shape for an existing tiled design
+ * that was saved before `singlePreviewUrl` existed.
+ */
+export async function renderSingleShapePreviewBlob(
+  design: DesignRecord,
+  size = 256,
+): Promise<Blob> {
+  const loaded = await loadDesignIntoStudio(design);
+  const state = createInitialStudioState();
+  state.modelId = loaded.modelId;
+  state.backgroundColor = loaded.backgroundColor;
+  state.viewMode = 'compose';
+  state.showGuides = false;
+  for (const id of SECTION_IDS) {
+    state.sections[id] = {
+      asset: loaded.assets[id] ?? null,
+      transform: loaded.transforms[id] ?? { ...DEFAULT_IMAGE_TRANSFORM },
+    };
+  }
+  try {
+    return await renderPreviewBlob(state, size);
+  } finally {
+    for (const id of SECTION_IDS) {
+      disposeSectionAsset(loaded.assets[id] ?? null);
+    }
+  }
 }
