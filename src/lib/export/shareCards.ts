@@ -33,9 +33,8 @@ export function buildProfileUrl(usernameLower: string): string {
 
 /**
  * Builds the canonical share URL for a saved design.
- * - Cloud designs on Cloudflare Pages use `/s/<id>` for real edge-rendered OG / X.com tags.
- * - Cloud designs on GitHub Pages still provide `pages.dev/s/<id>` as the rich preview link
- *   (and `/?design=<id>` opens directly inside the active origin).
+ * - Cloud designs use Cloudflare Pages `/s/<id>` for real edge-rendered OG / X.com tags.
+ * - `directUrl` opens `/?design=<id>` directly inside the active origin.
  */
 export function buildShareUrls(
   designId: string,

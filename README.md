@@ -4,14 +4,9 @@ Full-viewport design studio for creating 4-part congruent polygon symmetry patte
 
 Default print export is locked to **11 × 11 inches at 350 DPI** (`3850 × 3850 px`, `792 × 792 pt` PDF page).
 
-## Live Sites
+**Live Site (Cloudflare Pages):** [penta-symmetry-studio.pages.dev](https://penta-symmetry-studio.pages.dev/)
 
-| Host | URL | Notes |
-|------|-----|-------|
-| **Cloudflare Pages** (Primary) | [penta-symmetry-studio.pages.dev](https://penta-symmetry-studio.pages.dev/) | Edge OG/X.com share cards (`/s/<id>`), public profiles (`/u/<username>`), COOP popup headers |
-| **GitHub Pages** (Mirror) | [maximusmaximus.github.io/penta-symmetry-studio](https://maximusmaximus.github.io/penta-symmetry-studio/) | Full static studio, sign-in, gallery, exports, subpath-safe models & icons |
-
-> Public profile links (`/u/<username>`) and social share links (`/s/<id>`) route through Cloudflare Pages from both deployments so previews and cards always work.
+Includes real-time rendering, Google Sign-In with COOP popup headers, edge-rendered OG/X.com share cards (`/s/<id>`), and public profiles (`/u/<username>`).
 
 ## Contents
 
@@ -52,7 +47,7 @@ Default print export is locked to **11 × 11 inches at 350 DPI** (`3850 × 3850 
 - **Formats**: **PDF** (`pdf-lib`), **JPG** (JFIF `APP0` DPI stamped), **PNG** (`pHYs` DPI chunk), **PSD** (layered via `ag-psd`), and **SVG** (Illustrator-native vectors with `<clipPath>` and `<pattern>` repeats).
 
 ### 5. Minimal UI & Built-In Guide
-- Icon-first floating dock with bundled [`Xero Emoji`](https://github.com/maximusmaximus/xeroemoji) SVGs (`public/xero-emoji/`, subpath-safe for GitHub Pages and Cloudflare Pages).
+- Icon-first floating dock with bundled [`Xero Emoji`](https://github.com/maximusmaximus/xeroemoji) SVGs (`public/xero-emoji/`).
 - Built-in **Info (`i`)** modal covering controls, tiling, Terms & Conditions, data collection/removal, research credits, and source/live site links.
 - Click outside any popover or modal to dismiss; full keyboard & ARIA support.
 
@@ -68,7 +63,7 @@ Default print export is locked to **11 × 11 inches at 350 DPI** (`3850 × 3850 
 | Exports | `pdf-lib`, `ag-psd`, native SVG, pure-TS PNG `pHYs` | 100% client-side generation |
 | Auth & Data | Firebase (Auth + Firestore + Storage) | Google Sign-In, profiles, cloud gallery & avatars |
 | Edge Routes | Cloudflare Pages Functions (`functions/`) | `/s/<id>` OG/X.com meta pages & `/u/<username>` profiles |
-| Hosting & CI | Cloudflare Pages + GitHub Pages + Actions | Automated checks, PR previews, dual production deploys |
+| Hosting & CI | Cloudflare Pages + GitHub Actions | Automated checks, PR previews, and production deploys |
 
 ---
 
@@ -109,8 +104,7 @@ npm run dev
 | `npm run typecheck` | Run strict TypeScript check (`tsc --noEmit`) |
 | `npm run lint` | Run ESLint (`eslint .`) |
 | `npm test` | Run Vitest unit tests (geometry, tiling, exports, profiles, edge routes) |
-| `npm run build` | Build static export into `out/` (root base path for Cloudflare Pages) |
-| `NEXT_PUBLIC_BASE_PATH=/penta-symmetry-studio npm run build` | Build subpath export matching GitHub Pages |
+| `npm run build` | Build static export into `out/` |
 | `npm run cf:deploy` | Deploy `out/` manually with Wrangler |
 
 ---
@@ -129,7 +123,7 @@ NEXT_PUBLIC_FIREBASE_APP_ID=
 ```
 
 1. Create a Firebase project and register a Web App to obtain the 6 config keys above.
-2. Enable **Authentication → Sign-in method → Google** and add authorized domains (`localhost`, `maximusmaximus.github.io`, `penta-symmetry-studio.pages.dev`).
+2. Enable **Authentication → Sign-in method → Google** and add authorized domains (`localhost`, `penta-symmetry-studio.pages.dev`).
 3. Create **Firestore Database** and **Cloud Storage**, then deploy:
    - [`firestore.rules`](firestore.rules) — public read for `isPublic == true` profiles/designs, immutable usernames, owner-only write/delete
    - [`storage.rules`](storage.rules) — public read, owner-only design uploads (`< 5 MB`) and avatars (`< 1 MB`)
@@ -144,14 +138,10 @@ NEXT_PUBLIC_FIREBASE_APP_ID=
 
 Workflow: [`.github/workflows/ci-deploy.yml`](.github/workflows/ci-deploy.yml) runs `npm ci` → `typecheck` → `lint` → `test` → `build` on every push and PR to `main`.
 
-### Cloudflare Pages (Primary)
+### Cloudflare Pages
 - **GitHub Actions**: Deploys `out/` + `functions/` on `main` (Production) and same-repo PRs (Preview) via Wrangler.
-- **Headers**: [`public/_headers`](public/_headers) sets `Cross-Origin-Opener-Policy: same-origin-allow-popups` and `X-Content-Type-Options: nosniff`.
+- **Headers**: [`public/_headers`](public/_headers) sets `Cross-Origin-Opener-Policy: same-origin-allow-popups`, `Referrer-Policy: strict-origin-when-cross-origin`, and `X-Content-Type-Options: nosniff`.
 - **Direct dashboard settings** (if connecting manually): Framework preset `Next.js (Static HTML Export)`, production branch `main`, build command `npm run build`, output directory `out`.
-
-### GitHub Pages (Mirror)
-- **GitHub Actions (`deploy-pages`)**: Rebuilds on `main` with `NEXT_PUBLIC_BASE_PATH=/penta-symmetry-studio`, creates `out/.nojekyll`, and publishes directly to [maximusmaximus.github.io/penta-symmetry-studio](https://maximusmaximus.github.io/penta-symmetry-studio/).
-- Static assets (`public/models/*.json` and `public/xero-emoji/*.svg`) automatically resolve via `getPublicAssetUrl()`.
 
 ### Required GitHub Secrets
 

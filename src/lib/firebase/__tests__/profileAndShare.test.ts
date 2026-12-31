@@ -27,13 +27,17 @@ describe('share link builder', () => {
     const cloud = buildShareUrls(
       'abc123',
       'cloud',
-      'https://maximusmaximus.github.io',
-      '/penta-symmetry-studio',
+      'https://penta-symmetry-studio.pages.dev',
+      '',
     );
     expect(cloud.ogShareUrl).toBe('https://penta-symmetry-studio.pages.dev/s/abc123');
     expect(cloud.directUrl).toBe(
-      'https://maximusmaximus.github.io/penta-symmetry-studio/?design=abc123',
+      'https://penta-symmetry-studio.pages.dev/?design=abc123',
     );
+
+    const subpath = buildShareUrls('abc123', 'cloud', 'https://example.com', '/studio');
+    expect(subpath.ogShareUrl).toBe('https://penta-symmetry-studio.pages.dev/s/abc123');
+    expect(subpath.directUrl).toBe('https://example.com/studio/?design=abc123');
 
     const local = buildShareUrls('local-1', 'local', 'https://penta-symmetry-studio.pages.dev', '');
     expect(local.ogShareUrl).toBe('https://penta-symmetry-studio.pages.dev/?design=local-1');
