@@ -1,4 +1,4 @@
-import { RENDER_ORDER, SECTION_IDS, type SectionId } from '@/lib/geometry/constants';
+import { CONGRUENCE_ROTATION_DEG, RENDER_ORDER, SECTION_IDS, type SectionId } from '@/lib/geometry/constants';
 import {
   FUNDAMENTAL_DOMAINS,
   PENTAGON_OUTER_VERTICES,
@@ -33,9 +33,15 @@ export const PENTAGON_EDGE_DY = 2 * PENTAGON_APOTHEM * Math.cos((72 * Math.PI) /
 
 export const TILE_GAP_MIN = -0.5;
 export const TILE_GAP_MAX = 0.5;
+export const TILE_SHIFT_MIN = -0.5;
+export const TILE_SHIFT_MAX = 0.5;
 
 export function clampTileGap(gap: number): number {
   return Math.max(TILE_GAP_MIN, Math.min(TILE_GAP_MAX, gap));
+}
+
+export function clampTileShift(shift: number): number {
+  return Math.max(TILE_SHIFT_MIN, Math.min(TILE_SHIFT_MAX, shift));
 }
 
 export interface PentagonFrame {
@@ -66,6 +72,8 @@ export interface TilePlacement {
   radius: number;
   /** True when pentagon is rotated 180° (pointing down) to interlock along parallel slanted edges. */
   inverted: boolean;
+  /** Rotation in degrees applied around the pentagon circumcenter (0, 180, or multiples of 144°). */
+  angleDeg: number;
   /** True when pentagon is horizontally mirrored (Purple<->Gold, Red<->Teal). */
   flipX: boolean;
 }
@@ -239,33 +247,81 @@ export function renderSymmetryPattern(
 }
 
 /**
- * Computes exact lattice pitch for the 3 pentagon tiling layouts.
- * Negative `gap` (down to -0.5) pulls pentagons closer so they overlap cleanly.
+ * Computes exact lattice pitch and periodicity for all 4 pentagon tiling layouts.
+ * Independent gapX / gapY (down to -0.5) pull pentagons closer to overlap cleanly,
+ * while rowShift / colShift stagger alternating rows and columns.
  */
 export function getPentagonLatticeMetrics(
   minDim: number,
   tileSettings: TileSettings,
 ): {
   radius: number;
-  factor: number;
+  factorX: number;
+  factorY: number;
   dx: number;
   dy: number;
   invShiftY: number;
+  rowShiftPx: number;
+  colShiftPx: number;
+  periodCols: number;
+  periodRows: number;
   isInterlocked: boolean;
   isMirror: boolean;
+  isTurn: boolean;
 } {
   const clampedScale = Math.max(0.15, Math.min(1.0, tileSettings.scale));
-  const clampedGap = clampTileGap(tileSettings.gap);
-  const factor = 1 + clampedGap; // [0.5 .. 1.5]
+  const clampedGapX = clampTileGap(tileSettings.gapX);
+  const clampedGapY = clampTileGap(tileSettings.gapY);
+  const clampedRowShift = clampTileShift(tileSettings.rowShift);
+  const clampedColShift = clampTileShift(tileSettings.colShift);
+  const factorX = 1 + clampedGapX; // [0.5 .. 1.5]
+  const factorY = 1 + clampedGapY; // [0.5 .. 1.5]
   const radius = Math.max(12, (minDim * clampedScale) / 2);
   const isInterlocked = tileSettings.layout === 'interlock' || tileSettings.layout === 'mirror';
   const isMirror = tileSettings.layout === 'mirror';
+  const isTurn = tileSettings.layout === 'turn';
 
-  const dx = (isInterlocked ? PENTAGON_EDGE_DX : PENTAGON_WIDTH_NORM) * radius * factor;
-  const dy = PENTAGON_HEIGHT_NORM * radius * factor;
-  const invShiftY = isInterlocked ? PENTAGON_EDGE_DY * radius * factor : 0;
+  const dx = (isInterlocked ? PENTAGON_EDGE_DX : PENTAGON_WIDTH_NORM) * radius * factorX;
+  const dy = PENTAGON_HEIGHT_NORM * radius * factorY;
+  const invShiftY = isInterlocked ? PENTAGON_EDGE_DY * radius * factorY : 0;
+  const rowShiftPx = clampedRowShift * dx;
+  const colShiftPx = clampedColShift * dy;
 
-  return { radius, factor, dx, dy, invShiftY, isInterlocked, isMirror };
+  const hasRowShift = Math.abs(clampedRowShift) > 1e-6;
+  const hasColShift = Math.abs(clampedColShift) > 1e-6;
+  const periodCols = isTurn ? (hasColShift ? 10 : 5) : isInterlocked || hasColShift ? 2 : 1;
+  const periodRows = isTurn ? (hasRowShift ? 10 : 5) : isMirror || hasRowShift ? 2 : 1;
+
+  return {
+    radius,
+    factorX,
+    factorY,
+    dx,
+    dy,
+    invShiftY,
+    rowShiftPx,
+    colShiftPx,
+    periodCols,
+    periodRows,
+    isInterlocked,
+    isMirror,
+    isTurn,
+  };
+}
+
+export function getTileCellRotationDeg(
+  layout: TileLayout,
+  col: number,
+  row: number,
+): number {
+  if (layout === 'interlock' || layout === 'mirror') {
+    return Math.abs(col) % 2 === 1 ? 180 : 0;
+  }
+  if (layout === 'turn') {
+    const step = (((col + row) % 5) + 5) % 5;
+    return (step * CONGRUENCE_ROTATION_DEG) % 360;
+  }
+  return 0;
 }
 
 export function isInterlockedLayout(layout: TileLayout): boolean {
@@ -283,13 +339,20 @@ export function computeTilePlacements(
   tileSettings: TileSettings,
 ): TilePlacement[] {
   const minDim = Math.max(1, Math.min(width, height));
-  const { radius, dx, dy, invShiftY, isInterlocked, isMirror } = getPentagonLatticeMetrics(
-    minDim,
-    tileSettings,
-  );
+  const {
+    radius,
+    dx,
+    dy,
+    invShiftY,
+    rowShiftPx,
+    colShiftPx,
+    periodCols,
+    periodRows,
+    isMirror,
+  } = getPentagonLatticeMetrics(minDim, tileSettings);
 
-  const periodX = isInterlocked ? dx * 2 : dx;
-  const periodY = dy * 2;
+  const periodX = dx * periodCols;
+  const periodY = dy * periodRows;
 
   const rawShiftX = tileSettings.offsetX * dx;
   const rawShiftY = tileSettings.offsetY * dy;
@@ -304,21 +367,23 @@ export function computeTilePlacements(
   const originY = coverH / 2 + shiftY;
   const pad = radius * 1.4;
 
-  const minRow = Math.floor((-pad - originY) / dy) - 1;
-  const maxRow = Math.ceil((coverH + pad - originY) / dy) + 1;
+  const minRow = Math.floor((-pad - originY) / dy) - 2;
+  const maxRow = Math.ceil((coverH + pad - originY) / dy) + 2;
   const minCol = Math.floor((-pad - originX) / dx) - 2;
   const maxCol = Math.ceil((coverW + pad - originX) / dx) + 2;
 
   const placements: TilePlacement[] = [];
   for (let row = minRow; row <= maxRow; row++) {
+    const isOddRow = Math.abs(row) % 2 === 1;
     const rowBaseY = originY + row * dy;
-    const alignedOffsetX = !isInterlocked && Math.abs(row) % 2 === 1 ? dx / 2 : 0;
+    const oddRowOffsetX = isOddRow ? rowShiftPx : 0;
 
     for (let col = minCol; col <= maxCol; col++) {
       const isOddCol = Math.abs(col) % 2 === 1;
-      const inverted = isInterlocked && isOddCol;
-      const cx = originX + col * dx + alignedOffsetX;
-      const cy = rowBaseY + (inverted ? invShiftY : 0);
+      const angleDeg = getTileCellRotationDeg(tileSettings.layout, col, row);
+      const inverted = angleDeg === 180;
+      const cx = originX + col * dx + oddRowOffsetX;
+      const cy = rowBaseY + (isOddCol ? invShiftY + colShiftPx : 0);
 
       if (cx + radius < -1 || cx - radius > coverW + 1) continue;
       if (cy + radius < -1 || cy - radius > coverH + 1) continue;
@@ -328,7 +393,8 @@ export function computeTilePlacements(
         cy,
         radius,
         inverted,
-        flipX: isMirror && Math.abs(row) % 2 === 1,
+        angleDeg,
+        flipX: isMirror && isOddRow,
       });
     }
   }
@@ -372,8 +438,8 @@ export function stampTiledSurface(
   for (const p of placements) {
     ctx.save();
     ctx.translate(p.cx, p.cy);
-    if (p.inverted) {
-      ctx.rotate(Math.PI);
+    if (p.angleDeg !== 0) {
+      ctx.rotate((p.angleDeg * Math.PI) / 180);
     }
     if (p.flipX) {
       ctx.scale(-1, 1);
@@ -393,8 +459,8 @@ export function stampTiledSurface(
     for (const p of placements) {
       ctx.save();
       ctx.translate(p.cx, p.cy);
-      if (p.inverted) {
-        ctx.rotate(Math.PI);
+      if (p.angleDeg !== 0) {
+        ctx.rotate((p.angleDeg * Math.PI) / 180);
       }
       ctx.scale(radius, radius);
       ctx.stroke(outer);

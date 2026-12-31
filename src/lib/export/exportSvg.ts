@@ -1,5 +1,9 @@
 import { blobToDataUrl, compressBlobForCloud } from '@/lib/engine/imageLoader';
-import { getPentagonFrame, getPentagonLatticeMetrics } from '@/lib/engine/renderer';
+import {
+  getPentagonFrame,
+  getPentagonLatticeMetrics,
+  getTileCellRotationDeg,
+} from '@/lib/engine/renderer';
 import type { ImageTransform, StudioState, TileSettings } from '@/lib/engine/types';
 import { RENDER_ORDER, SECTION_IDS, type SectionId } from '@/lib/geometry/constants';
 import {
@@ -128,13 +132,20 @@ export function buildSymmetrySvg(options: BuildSvgOptions): string {
   const imageDefsBlock = imageDefs.length > 0 ? `\n${imageDefs.join('\n')}` : '';
 
   if (options.tile) {
-    const { radius, dx, dy, invShiftY, isInterlocked, isMirror } = getPentagonLatticeMetrics(
-      minPt,
-      options.tile,
-    );
+    const {
+      radius,
+      dx,
+      dy,
+      invShiftY,
+      rowShiftPx,
+      colShiftPx,
+      periodCols,
+      periodRows,
+      isMirror,
+    } = getPentagonLatticeMetrics(minPt, options.tile);
     const motifScale = radius / scale;
-    const patW = isInterlocked ? dx * 2 : dx;
-    const patH = dy * 2;
+    const patW = dx * periodCols;
+    const patH = dy * periodRows;
     const xOffset = centerX + options.tile.offsetX * dx;
     const yOffset = centerY + options.tile.offsetY * dy;
 
@@ -143,26 +154,28 @@ export function buildSymmetrySvg(options: BuildSvgOptions): string {
         ? ` patternTransform="rotate(${options.tile.rotationDeg.toFixed(2)} ${centerX} ${centerY})"`
         : '';
 
-    const minRow = Math.floor((-radius * 1.4) / dy);
-    const maxRow = Math.ceil((patH + radius * 1.4) / dy);
-    const minCol = Math.floor((-radius * 1.4) / dx);
-    const maxCol = Math.ceil((patW + radius * 1.4) / dx);
+    const minRow = Math.floor((-radius * 1.4) / dy) - 1;
+    const maxRow = Math.ceil((patH + radius * 1.4) / dy) + 1;
+    const minCol = Math.floor((-radius * 1.4) / dx) - 1;
+    const maxCol = Math.ceil((patW + radius * 1.4) / dx) + 1;
 
     const instances: string[] = [];
     for (let row = minRow; row <= maxRow; row++) {
+      const isOddRow = Math.abs(row) % 2 === 1;
       const rowBaseY = row * dy;
-      const alignedOffsetX = !isInterlocked && Math.abs(row) % 2 === 1 ? dx / 2 : 0;
-      const flipX = isMirror && Math.abs(row) % 2 === 1;
+      const oddRowOffsetX = isOddRow ? rowShiftPx : 0;
+      const flipX = isMirror && isOddRow;
 
       for (let col = minCol; col <= maxCol; col++) {
-        const inverted = isInterlocked && Math.abs(col) % 2 === 1;
-        const cx = col * dx + alignedOffsetX;
-        const cy = rowBaseY + (inverted ? invShiftY : 0);
+        const isOddCol = Math.abs(col) % 2 === 1;
+        const angleDeg = getTileCellRotationDeg(options.tile.layout, col, row);
+        const cx = col * dx + oddRowOffsetX;
+        const cy = rowBaseY + (isOddCol ? invShiftY + colShiftPx : 0);
         if (cx + radius < 0 || cx - radius > patW || cy + radius < 0 || cy - radius > patH) {
           continue;
         }
         const parts = [`translate(${cx.toFixed(3)} ${cy.toFixed(3)})`];
-        if (inverted) parts.push('rotate(180)');
+        if (angleDeg !== 0) parts.push(`rotate(${angleDeg})`);
         if (flipX) parts.push('scale(-1 1)');
         instances.push(`      <use href="#penta-motif" transform="${parts.join(' ')}" />`);
       }

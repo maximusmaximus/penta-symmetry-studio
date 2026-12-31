@@ -11,10 +11,12 @@ import {
 import {
   PENTAGON_APOTHEM,
   clampTileGap,
+  clampTileShift,
   computeTilePlacements,
   getPentagonLatticeMetrics,
+  getTileCellRotationDeg,
 } from '../renderer';
-import { createInitialStudioState, type SectionAsset } from '../types';
+import { DEFAULT_TILE_SETTINGS, createInitialStudioState, type SectionAsset } from '../types';
 
 function mockAsset(name: string): SectionAsset {
   return {
@@ -34,19 +36,39 @@ describe('undo/redo history stack', () => {
     const s1 = { ...s0, backgroundColor: '#18181b' };
     stack = pushHistorySnapshot(stack, captureSnapshot(s0)).stack;
 
-    const s2 = { ...s1, backgroundColor: '#f5f0e8', tile: { ...s1.tile, gap: -0.25, rotationDeg: 30 } };
+    const s2 = {
+      ...s1,
+      backgroundColor: '#f5f0e8',
+      tile: {
+        ...s1.tile,
+        gapX: -0.25,
+        gapY: 0.1,
+        gapLinked: false,
+        rowShift: 0.5,
+        colShift: -0.15,
+        rotationDeg: 30,
+      },
+    };
     stack = pushHistorySnapshot(stack, captureSnapshot(s1)).stack;
 
     const u1 = stepUndo(stack, captureSnapshot(s2));
     expect(u1.target?.backgroundColor).toBe('#18181b');
-    expect(u1.target?.tile.gap).toBe(0);
+    expect(u1.target?.tile.gapX).toBe(0);
+    expect(u1.target?.tile.gapY).toBe(0);
+    expect(u1.target?.tile.gapLinked).toBe(true);
+    expect(u1.target?.tile.rowShift).toBe(0);
+    expect(u1.target?.tile.colShift).toBe(0);
     expect(u1.target?.tile.rotationDeg).toBe(0);
     const restored1 = applySnapshot(s2, u1.target!);
     expect(restored1.backgroundColor).toBe('#18181b');
 
     const r1 = stepRedo(u1.stack, captureSnapshot(restored1));
     expect(r1.target?.backgroundColor).toBe('#f5f0e8');
-    expect(r1.target?.tile.gap).toBe(-0.25);
+    expect(r1.target?.tile.gapX).toBe(-0.25);
+    expect(r1.target?.tile.gapY).toBe(0.1);
+    expect(r1.target?.tile.gapLinked).toBe(false);
+    expect(r1.target?.tile.rowShift).toBe(0.5);
+    expect(r1.target?.tile.colShift).toBe(-0.15);
     expect(r1.target?.tile.rotationDeg).toBe(30);
 
     const u2 = stepUndo(stack, captureSnapshot(s2));
@@ -83,57 +105,57 @@ describe('undo/redo history stack', () => {
 describe('pentagon interlocking lattice engine', () => {
   it('places adjacent upright and inverted pentagons flush along parallel slanted edges at gap=0', () => {
     const metrics = getPentagonLatticeMetrics(1000, {
+      ...DEFAULT_TILE_SETTINGS,
       scale: 0.4,
       layout: 'interlock',
-      offsetX: 0,
-      offsetY: 0,
-      gap: 0,
-      rotationDeg: 0,
     });
     // Exact center-to-center distance between touching parallel edges is 2 * apothem = φ * R.
     expect(Math.hypot(metrics.dx, metrics.invShiftY)).toBeCloseTo(2 * PENTAGON_APOTHEM * metrics.radius, 5);
   });
 
-  it('supports negative gap overlap safely down to -50% and clamps extremes', () => {
+  it('supports independent negative gap X/Y overlap safely down to -50% and clamps extremes', () => {
     expect(clampTileGap(-0.9)).toBe(-0.5);
     expect(clampTileGap(1.2)).toBe(0.5);
+    expect(clampTileShift(-0.9)).toBe(-0.5);
+    expect(clampTileShift(0.9)).toBe(0.5);
 
     const zero = getPentagonLatticeMetrics(1000, {
+      ...DEFAULT_TILE_SETTINGS,
       scale: 0.4,
       layout: 'interlock',
-      offsetX: 0,
-      offsetY: 0,
-      gap: 0,
-      rotationDeg: 0,
     });
     const overlapped = getPentagonLatticeMetrics(1000, {
+      ...DEFAULT_TILE_SETTINGS,
       scale: 0.4,
       layout: 'interlock',
-      offsetX: 0,
-      offsetY: 0,
-      gap: -0.35,
-      rotationDeg: 0,
+      gapX: -0.35,
+      gapY: -0.15,
+      gapLinked: false,
     });
     expect(overlapped.dx).toBeCloseTo(zero.dx * 0.65, 5);
-    expect(overlapped.dy).toBeCloseTo(zero.dy * 0.65, 5);
+    expect(overlapped.dy).toBeCloseTo(zero.dy * 0.85, 5);
     // Neighbor centers sit closer than 2 * apothem, confirming real pentagon overlap.
     expect(Math.hypot(overlapped.dx, overlapped.invShiftY)).toBeLessThan(2 * PENTAGON_APOTHEM * overlapped.radius);
   });
 
-  it('covers entire canvas cleanly for interlock, aligned, and mirror layouts', () => {
+  it('covers entire canvas cleanly for interlock, aligned, mirror, and turn (4π/5) layouts', () => {
     const viewports = [
       { w: 1280, h: 720 },
       { w: 390, h: 844 },
       { w: 1000, h: 1000 },
     ];
     for (const { w, h } of viewports) {
-      for (const layout of ['interlock', 'aligned', 'mirror'] as const) {
+      for (const layout of ['interlock', 'aligned', 'mirror', 'turn'] as const) {
         const placements = computeTilePlacements(w, h, {
+          ...DEFAULT_TILE_SETTINGS,
           scale: 0.36,
           layout,
           offsetX: 0.15,
           offsetY: -0.22,
-          gap: -0.15,
+          gapX: -0.15,
+          gapY: -0.15,
+          rowShift: layout === 'aligned' ? 0.5 : 0.1,
+          colShift: 0.1,
           rotationDeg: 0,
         });
         expect(placements.length).toBeGreaterThan(0);
@@ -146,44 +168,60 @@ describe('pentagon interlocking lattice engine', () => {
         ];
         for (const c of corners) {
           const minDist = Math.min(...placements.map((p) => Math.hypot(c.x - p.cx, c.y - p.cy)));
-          expect(minDist).toBeLessThanOrEqual(placements[0].radius * 1.15);
+          expect(minDist).toBeLessThanOrEqual(placements[0].radius * 1.25);
         }
       }
     }
   });
 
-  it('alternates inverted pentagons in interlock and mirror flipX in mirror mode', () => {
+  it('alternates inverted, mirror flipX, and 144° (4π/5) turn rotations accurately', () => {
     const interlock = computeTilePlacements(1000, 1000, {
-      scale: 0.36,
+      ...DEFAULT_TILE_SETTINGS,
       layout: 'interlock',
-      offsetX: 0,
-      offsetY: 0,
-      gap: 0,
-      rotationDeg: 0,
     });
     expect(interlock.some((p) => p.inverted)).toBe(true);
     expect(interlock.some((p) => !p.inverted)).toBe(true);
 
     const aligned = computeTilePlacements(1000, 1000, {
-      scale: 0.36,
+      ...DEFAULT_TILE_SETTINGS,
       layout: 'aligned',
-      offsetX: 0,
-      offsetY: 0,
-      gap: 0,
-      rotationDeg: 0,
     });
-    expect(aligned.every((p) => !p.inverted)).toBe(true);
+    expect(aligned.every((p) => p.angleDeg === 0)).toBe(true);
 
     const mirror = computeTilePlacements(1000, 1000, {
-      scale: 0.36,
+      ...DEFAULT_TILE_SETTINGS,
       layout: 'mirror',
-      offsetX: 0,
-      offsetY: 0,
-      gap: 0,
-      rotationDeg: 0,
     });
     expect(mirror.some((p) => p.flipX)).toBe(true);
     expect(mirror.some((p) => !p.flipX)).toBe(true);
     expect(mirror.some((p) => p.inverted)).toBe(true);
+
+    const turn = computeTilePlacements(1000, 1000, {
+      ...DEFAULT_TILE_SETTINGS,
+      layout: 'turn',
+    });
+    const angles = new Set(turn.map((p) => p.angleDeg));
+    expect(angles.has(0)).toBe(true);
+    expect(angles.has(144)).toBe(true);
+    expect(angles.has(288)).toBe(true);
+    expect(angles.has(72)).toBe(true);
+    expect(angles.has(216)).toBe(true);
+    expect(getTileCellRotationDeg('turn', 1, 0)).toBe(144);
+    expect(getTileCellRotationDeg('turn', -1, 0)).toBe(216);
+
+    const turnPeriod = getPentagonLatticeMetrics(1000, {
+      ...DEFAULT_TILE_SETTINGS,
+      layout: 'turn',
+    });
+    expect(turnPeriod.periodCols).toBe(5);
+    expect(turnPeriod.periodRows).toBe(5);
+    const turnShiftedPeriod = getPentagonLatticeMetrics(1000, {
+      ...DEFAULT_TILE_SETTINGS,
+      layout: 'turn',
+      rowShift: 0.5,
+      colShift: 0.25,
+    });
+    expect(turnShiftedPeriod.periodCols).toBe(10);
+    expect(turnShiftedPeriod.periodRows).toBe(10);
   });
 });

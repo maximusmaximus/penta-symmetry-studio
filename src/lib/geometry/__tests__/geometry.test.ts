@@ -12,7 +12,7 @@ import {
   computeRegularPentagonArea,
   getSectionSvgPathD,
 } from '../domains';
-import { hitTestSection, isInsidePentagon, mirrorSectionId } from '../symmetry';
+import { hitTestSection, isInsidePentagon, mirrorSectionId, rotatePoint4PiOver5 } from '../symmetry';
 
 describe('geometry constants', () => {
   it('locks print export dimensions to 11x11 inches @ 350 DPI', () => {
@@ -23,25 +23,25 @@ describe('geometry constants', () => {
   });
 });
 
-describe('reference 4-layer pentagon dissection', () => {
-  it('partitions the regular pentagon into 4 balanced mirror-symmetric layers (~25% each)', () => {
+describe('dtq1997/polygon-dissection 4-part exact pentagon model', () => {
+  it('partitions the regular pentagon into 4 exact congruent layers (25.00% each)', () => {
     const pentArea = computeRegularPentagonArea();
     let totalArea = 0;
 
     for (const id of SECTION_IDS) {
       const area = computeLayerArea(id);
       const pct = area / pentArea;
-      expect(pct).toBeGreaterThan(0.24);
-      expect(pct).toBeLessThan(0.26);
-      expect(FUNDAMENTAL_DOMAINS[id].shapes.length).toBeGreaterThanOrEqual(15);
+      expect(pct).toBeCloseTo(0.25, 4);
+      expect(FUNDAMENTAL_DOMAINS[id].shapes.length).toBe(28);
       totalArea += area;
     }
 
-    // Total sum covers the full regular pentagon within 0.5% tolerance.
-    expect(Math.abs(totalArea - pentArea) / pentArea).toBeLessThan(0.005);
-    // Exact mirror pairs share identical areas.
-    expect(computeLayerArea('purple')).toBeCloseTo(computeLayerArea('gold'), 2);
-    expect(computeLayerArea('red')).toBeCloseTo(computeLayerArea('teal'), 2);
+    // Total sum matches the exact regular pentagon area to < 0.001%.
+    expect(Math.abs(totalArea - pentArea) / pentArea).toBeLessThan(0.00001);
+    // Exact congruent parts share identical areas.
+    expect(computeLayerArea('purple')).toBeCloseTo(computeLayerArea('gold'), 6);
+    expect(computeLayerArea('red')).toBeCloseTo(computeLayerArea('teal'), 6);
+    expect(computeLayerArea('red')).toBeCloseTo(computeLayerArea('purple'), 6);
   });
 
   it('produces valid evenodd compound SVG path strings', () => {
@@ -49,12 +49,12 @@ describe('reference 4-layer pentagon dissection', () => {
       const d = getSectionSvgPathD(id, 350, 396, 420);
       expect(d.startsWith('M')).toBe(true);
       expect(d.endsWith('Z')).toBe(true);
-      expect(d.split('Z').length - 1).toBeGreaterThanOrEqual(FUNDAMENTAL_DOMAINS[id].shapes.length);
+      expect(d.split('Z').length - 1).toBe(30); // 28 outer rings + 2 holes
     }
   });
 });
 
-describe('layer hit-testing and mirror relationships', () => {
+describe('layer hit-testing and exact isometry relationships', () => {
   it('returns null outside the pentagon and hits all 4 layers accurately inside', () => {
     expect(isInsidePentagon(1.5, 1.5)).toBe(false);
     expect(hitTestSection(1.5, 1.5)).toBeNull();
@@ -67,10 +67,16 @@ describe('layer hit-testing and mirror relationships', () => {
     expect(hitTestSection(0.15, 0.72)).toBe('teal');
   });
 
-  it('maps left-right mirror pairs correctly', () => {
+  it('maps left-right mirror pairs and 4π/5 rotational congruence accurately', () => {
     expect(mirrorSectionId('purple')).toBe('gold');
     expect(mirrorSectionId('gold')).toBe('purple');
     expect(mirrorSectionId('red')).toBe('teal');
     expect(mirrorSectionId('teal')).toBe('red');
+
+    // Exact 4π/5 rotation maps Red sample -> Purple and Teal sample -> Gold.
+    const purplePt = rotatePoint4PiOver5({ x: -0.15, y: 0.72 }, 'cw');
+    expect(hitTestSection(purplePt.x, purplePt.y)).toBe('purple');
+    const goldPt = rotatePoint4PiOver5({ x: 0.15, y: 0.72 }, 'ccw');
+    expect(hitTestSection(goldPt.x, goldPt.y)).toBe('gold');
   });
 });

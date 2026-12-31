@@ -110,13 +110,23 @@ describe('SVG export builder', () => {
     expect(svg).toContain('<use href="#img-purple"');
   });
 
-  it('wraps transparent pentagons in a vector <pattern> with negative-gap overlap support', () => {
-    for (const layout of ['interlock', 'aligned', 'mirror'] as const) {
+  it('wraps transparent pentagons in a vector <pattern> with X/Y overlap, stagger, and 4π/5 turn support', () => {
+    for (const layout of ['interlock', 'aligned', 'mirror', 'turn'] as const) {
       const svg = buildSymmetrySvg({
         backgroundColor: '#0a0b0e',
         includeGuides: false,
         sections: {},
-        tile: { ...DEFAULT_TILE_SETTINGS, layout, scale: 0.36, gap: -0.3, rotationDeg: 25 },
+        tile: {
+          ...DEFAULT_TILE_SETTINGS,
+          layout,
+          scale: 0.36,
+          gapX: -0.3,
+          gapY: -0.15,
+          gapLinked: false,
+          rowShift: 0.5,
+          colShift: 0.1,
+          rotationDeg: 25,
+        },
       });
       expect(svg).not.toContain('penta-hex-clip');
       expect(svg).toContain('id="penta-tile-pattern"');
@@ -128,6 +138,10 @@ describe('SVG export builder', () => {
       }
       if (layout === 'mirror') {
         expect(svg).toContain('scale(-1 1)');
+      }
+      if (layout === 'turn') {
+        expect(svg).toContain('rotate(144)');
+        expect(svg).toContain('rotate(288)');
       }
     }
   });

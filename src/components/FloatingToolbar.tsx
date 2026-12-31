@@ -9,6 +9,7 @@ import {
   LayoutGrid,
   Pencil,
   Pentagon,
+  RotateCw,
   SlidersHorizontal,
   Upload,
   X,
@@ -56,6 +57,7 @@ const TILE_LAYOUTS: readonly {
   { id: 'interlock', label: 'Interlock', renderIcon: (cls) => <InterlockPentagonIcon className={cls} /> },
   { id: 'aligned', label: 'Upright', renderIcon: (cls) => <Pentagon className={cls} aria-hidden="true" /> },
   { id: 'mirror', label: 'Mirror', renderIcon: (cls) => <FlipHorizontal2 className={cls} aria-hidden="true" /> },
+  { id: 'turn', label: 'Turn 4π/5 (144°)', renderIcon: (cls) => <RotateCw className={cls} aria-hidden="true" /> },
 ];
 
 export function FloatingToolbar({

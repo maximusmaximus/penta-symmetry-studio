@@ -8,11 +8,11 @@ Default print export is locked to **11 × 11 inches at 350 DPI** (`3850 × 3850 
 
 ## Key Features
 
-- **4-layer shattered pentagon composition**: Exact vector extraction of the 84-polygon reference diagram with exact left-right mirror symmetry (`Purple ↔ Gold`, `Red ↔ Teal`, ~25% area each). Selecting any layer highlights all its pieces and flashes the **Upload** button; once filled, an **X** badge on the top-left of that color circle lets you clear it in one tap.
+- **Exact 4-part congruent pentagon model**: Derived directly from the Lean-verified `Q(τ)` coordinates in [`dtq1997/polygon-dissection`](https://github.com/dtq1997/polygon-dissection) (`Apache-2.0`), dissolved into 28 simple components + 2 holes per part (exact `25.00%` area each), with exact left-right reflection (`Purple ↔ Gold`, `Red ↔ Teal`) and `4π/5` (`144°`) rotational congruence (`Red → Purple` CW, `Teal → Gold` CCW). Selecting any layer highlights all its pieces and flashes the **Upload** button; once filled, an **X** badge on the top-left of that color circle lets you clear it in one tap.
 - **Pinch zoom & twist rotate**: Drag to pan, scroll or two-finger pinch to zoom, and two-finger twist (or `Shift + scroll`) to rotate the active layer image — or the entire pentagon lattice in Tile View.
-- **Full built-in documentation (`i`)**: Tapping the `i` button opens the complete guide and feature overview with zero emoji UI chrome. Made in SF with ❤️ by [maxi.grok.me](https://maxi.grok.me).
+- **Full built-in documentation (`i`)**: Tapping the `i` button opens the complete guide, research attribution ([`dtq1997/polygon-dissection`](https://github.com/dtq1997/polygon-dissection)), and feature overview with zero emoji UI chrome. Made in SF with ❤️ by [maxi.grok.me](https://maxi.grok.me).
 - **Large Undo / Redo & click-off dismissal**: Prominent left/right Undo & Redo controls across both views (with `Ctrl/Cmd+Z` and `Ctrl/Cmd+Shift+Z`), gesture-level history coalescing, and click-anywhere-outside dismissal for every popover and modal.
-- **Interlocking Pentagon Tiling (`✓` / `Single | Tile`)**: Switch anytime to Tiled View where your exact pentagon tiles in **Interlock** (alternating upright/inverted along flush parallel edges), **Upright**, or **Mirror** repeat — with adjustable scale (`15%–100%`), **Gap / Overlap** (`-50%` overlap to `+50%` spacing), and **rotation** (`-180°–180°`).
+- **Exact Pentagon Tiling & Alignment (`✓` / `Single | Tile`)**: Switch anytime to Tiled View where your exact pentagon tiles in **Interlock** (alternating upright/inverted along flush parallel edges), **Upright**, **Mirror**, or **Turn 4π/5 (`144°`)** rotational repeat — with golden-ratio presets (**Flush**, **Golden**, **Drop**, **Overlap**, **Airy**), scale (`15%–100%`), linked or independent **Gap X / Gap Y** (`-50%` overlap to `+50%` spacing), alternate **Row Shift / Col Shift** stagger (`-50%` to `+50%`), and overall **rotation** (`-180°–180°`).
 - **Real-time responsive canvas**: Full-bleed `h-dvh` HTML Canvas with `ResizeObserver`, `devicePixelRatio` crispness (capped at 3×), seamless anti-aliasing bleed compensation, drag-to-pan, scroll/pinch-to-zoom, and drag-and-drop image upload directly onto any region.
 - **Client-side print export pipeline** (with **Square / Portrait / Landscape** orientation, presets `11×11"`, `8×10"`, `11×14"`, `16×20"`, `18×24"`, **Custom W×H"**, and **150 / 300 / 350 DPI**):
   - **PDF** (`pdf-lib`): 792 × 792 pt square page embedding a 3850 × 3850 px JPEG (`q=0.92`) at true 350 DPI.
@@ -40,16 +40,18 @@ Next.js static export deployed on **Cloudflare Pages** pairs cleanly with **Fire
 
 > Note: `public/_headers` sets `Cross-Origin-Opener-Policy: same-origin-allow-popups` so Firebase Google Sign-In popups work reliably on Cloudflare Pages.
 
-## Geometry & Mirror Symmetry
+## Geometry, Symmetry & Research Attribution
 
-The pentagon is partitioned into 4 intricate, mutually exclusive multi-polygon layers (84 total polygons extracted from the reference diagram into [`src/lib/geometry/pentagonData.ts`](src/lib/geometry/pentagonData.ts)) with exact left-right mirror symmetry across the vertical centerline:
+Based on the research at **[`dtq1997/polygon-dissection`](https://github.com/dtq1997/polygon-dissection)** (`Apache-2.0 License`).
+
+The regular pentagon is partitioned into 4 mutually congruent multi-polygon layers generated in [`src/lib/geometry/pentagonData.ts`](src/lib/geometry/pentagonData.ts) from the exact `Q(τ)` (`τ = (√5 - 1) / 2`) prototype coordinates in `Pentagon/Data.lean` (28 dissolved components + 2 interior holes per part, exact `25.00%` area each). Horizontal reflection swaps `Purple ↔ Gold` and `Red ↔ Teal`, while `4π/5` (`144°`) rotations around `(±τ·sin(72°)/4, -τ·cos(72°)/4)` map `Red → Purple` (CW) and `Teal → Gold` (CCW).
 
 | Key | Layer | Color | Relationship |
 |-----|-------|-------|--------------|
-| `1` | Purple | `#5c45aa` | Top-left shard group (~25% area) |
-| `2` | Gold | `#d3922e` | Exact horizontal mirror of Purple (~25% area) |
-| `3` | Red | `#c03346` | Bottom-left shard group (~25% area) |
-| `4` | Teal | `#238174` | Exact horizontal mirror of Red (~25% area) |
+| `1` | Purple | `#6E5CC0` | `4π/5` CW rotation of Red (exact `25.00%` area) |
+| `2` | Gold | `#E0A22E` | Horizontal mirror of Purple / `4π/5` CCW of Teal |
+| `3` | Red | `#D34754` | Exact `Q(τ)` prototype layer (exact `25.00%` area) |
+| `4` | Teal | `#1B9488` | Horizontal mirror of Red (exact `25.00%` area) |
 
 See `src/lib/geometry/domains.ts` and `src/lib/geometry/symmetry.ts`.
 

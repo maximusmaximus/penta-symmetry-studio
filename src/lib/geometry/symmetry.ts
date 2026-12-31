@@ -1,6 +1,11 @@
-import { SECTION_IDS, type SectionId } from './constants';
+import { CONGRUENCE_ROTATION_RAD, SECTION_IDS, type SectionId } from './constants';
 import { FUNDAMENTAL_DOMAINS, PENTAGON_OUTER_VERTICES, type Point2D } from './domains';
-import type { CoordTuple, PolygonShape } from './pentagonData';
+import {
+  ROTATION_PIVOT_LEFT,
+  ROTATION_PIVOT_RIGHT,
+  type CoordTuple,
+  type PolygonShape,
+} from './pentagonData';
 
 /**
  * Ray-casting point-in-polygon check for tuple coordinates.
@@ -61,4 +66,22 @@ export function mirrorSectionId(id: SectionId): SectionId {
 
 export function mirrorPointX(pt: Point2D): Point2D {
   return { x: -pt.x, y: pt.y };
+}
+
+/**
+ * Exact 4π/5 (144°) rotation congruence from dtq1997/polygon-dissection:
+ * - 'cw' around ROTATION_PIVOT_RIGHT maps Red -> Purple (screen y-down coords)
+ * - 'ccw' around ROTATION_PIVOT_LEFT maps Teal -> Gold (screen y-down coords)
+ */
+export function rotatePoint4PiOver5(pt: Point2D, direction: 'cw' | 'ccw'): Point2D {
+  const [cx, cy] = direction === 'cw' ? ROTATION_PIVOT_RIGHT : ROTATION_PIVOT_LEFT;
+  const angle = direction === 'cw' ? CONGRUENCE_ROTATION_RAD : -CONGRUENCE_ROTATION_RAD;
+  const cos = Math.cos(angle);
+  const sin = Math.sin(angle);
+  const dx = pt.x - cx;
+  const dy = pt.y - cy;
+  return {
+    x: cx + cos * dx - sin * dy,
+    y: cy + sin * dx + cos * dy,
+  };
 }

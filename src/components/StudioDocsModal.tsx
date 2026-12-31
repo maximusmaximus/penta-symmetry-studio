@@ -2,6 +2,7 @@
 
 import { useEffect } from 'react';
 import { X } from 'lucide-react';
+import { POLYGON_DISSECTION_REPO_URL } from '@/lib/geometry/constants';
 
 interface StudioDocsModalProps {
   onClose: () => void;
@@ -14,8 +15,8 @@ const DOC_SECTIONS: readonly {
   {
     heading: 'Composition & Layers',
     items: [
-      'Built from the exact 84-polygon mirror-symmetric reference pentagon split into 4 equal layers: Purple, Gold, Red, and Teal.',
-      'Tap any shape on the canvas, click a color circle in the bottom bar, or press 1-4 to select a layer.',
+      'Uses the exact Lean-verified 4-part congruent regular pentagon dissection: 28 components and 2 interior holes per part (exact 25.00% area each), related by left-right reflection and 4π/5 (144°) rotation.',
+      'Tap any shape on the canvas, click a color circle in the bottom bar, or press 1-4 to select a layer (Purple, Gold, Red, Teal).',
       'The Upload icon flashes in the active layer color so you know where to add an image. You can also drag and drop a file directly onto any shape.',
       'Each uploaded image masks cleanly through every polygon shard belonging to that layer.',
       'When a layer has an image, an X button appears over the top-left of its color circle so you can clear it in one tap.',
@@ -30,11 +31,12 @@ const DOC_SECTIONS: readonly {
     ],
   },
   {
-    heading: 'Pentagon Tiling',
+    heading: 'Pentagon Tiling & Alignment',
     items: [
       'Switch between Single and Tile using the pill above the bottom menu, or press the Check button (Enter) when finished composing.',
-      'Choose Interlock (alternating upright and inverted pentagons touching along parallel edges), Upright, or Mirror repeat.',
-      'Adjust Scale (15%-100%), Gap (-50% overlap up to +50% spacing), and Rotate (-180 to 180 deg).',
+      'Choose Interlock (alternating upright and 180° inverted pentagons touching along parallel edges), Upright, Mirror (left-right reflection per row), or Turn 4π/5 (144° rotational repeat).',
+      'Snap instantly to golden-ratio presets: Flush (0%), Golden (-19%), Drop (50% row stagger), Overlap (-38% / -25%), or Airy (+18%).',
+      'Adjust Scale (15%-100%), linked or unlinked Gap X and Gap Y (-50% overlap to +50% spacing), alternate Row Shift and Col Shift (-50% to +50%), and overall Rotate (-180° to 180°).',
       'Drag to shift the pattern, or pinch, twist, and scroll directly on the tiled canvas.',
     ],
   },
@@ -93,10 +95,10 @@ export function StudioDocsModal({ onClose }: StudioDocsModalProps) {
         <div className="flex items-center justify-between border-b border-white/10 px-5 py-4">
           <div className="flex items-center gap-2.5">
             <svg viewBox="0 0 24 24" className="h-5 w-5 shrink-0" aria-hidden="true">
-              <polygon points="12,2 21.5,8.9 17.9,20.1 6.1,20.1 2.5,8.9" fill="#238174" />
-              <polygon points="12,2 12,12 2.5,8.9" fill="#5c45aa" />
-              <polygon points="12,2 21.5,8.9 12,12" fill="#d3922e" />
-              <polygon points="12,12 21.5,8.9 17.9,20.1" fill="#c03346" />
+              <polygon points="12,2 21.5,8.9 17.9,20.1 6.1,20.1 2.5,8.9" fill="#1B9488" />
+              <polygon points="12,2 12,12 2.5,8.9" fill="#6E5CC0" />
+              <polygon points="12,2 21.5,8.9 12,12" fill="#E0A22E" />
+              <polygon points="12,12 21.5,8.9 17.9,20.1" fill="#D34754" />
             </svg>
             <div>
               <h2 className="text-sm font-semibold tracking-wide text-white">
@@ -139,6 +141,25 @@ export function StudioDocsModal({ onClose }: StudioDocsModalProps) {
               </ul>
             </section>
           ))}
+
+          <section className="border-t border-white/10 pt-4">
+            <h3 className="mb-2 text-[11px] font-semibold uppercase tracking-wider text-zinc-200">
+              Research &amp; Attribution
+            </h3>
+            <p className="text-zinc-400">
+              Based on the research{' '}
+              <a
+                href={POLYGON_DISSECTION_REPO_URL}
+                target="_blank"
+                rel="noopener noreferrer"
+                className="font-medium text-zinc-200 underline decoration-white/30 underline-offset-2 transition hover:text-white hover:decoration-white"
+              >
+                github.com/dtq1997/polygon-dissection
+              </a>{' '}
+              (Apache-2.0 License). Exact Q(tau) coordinates and 4π/5 (144°) rotation isometries
+              power both the 4-part pentagon dissection and repeating tiling alignment options.
+            </p>
+          </section>
         </div>
 
         {/* Footer */}

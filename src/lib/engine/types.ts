@@ -31,7 +31,7 @@ export interface SectionState {
 
 export type ViewMode = 'compose' | 'tile';
 
-export type TileLayout = 'interlock' | 'aligned' | 'mirror';
+export type TileLayout = 'interlock' | 'aligned' | 'mirror' | 'turn';
 
 export interface TileSettings {
   /** Pentagon outer diameter (2R) as a fraction of the canvas shorter dimension (0.15 .. 1.0). */
@@ -40,8 +40,16 @@ export interface TileSettings {
   /** Offset in fractions of one pentagon lattice pitch. */
   offsetX: number;
   offsetY: number;
-  /** Spacing between pentagons (-0.50 = 50% overlap .. +0.50 = wide gap). */
-  gap: number;
+  /** Horizontal spacing between pentagons (-0.50 = 50% overlap .. +0.50 = wide gap). */
+  gapX: number;
+  /** Vertical spacing between pentagons (-0.50 = 50% overlap .. +0.50 = wide gap). */
+  gapY: number;
+  /** When true, Gap X and Gap Y adjust together symmetrically. */
+  gapLinked: boolean;
+  /** Odd-row horizontal stagger as a fraction of horizontal pitch (-0.50 .. +0.50). */
+  rowShift: number;
+  /** Odd-column vertical stagger as a fraction of vertical pitch (-0.50 .. +0.50). */
+  colShift: number;
   /** Rotation of the pentagon tiling around canvas center (-180 .. 180). */
   rotationDeg: number;
 }
@@ -51,9 +59,50 @@ export const DEFAULT_TILE_SETTINGS: TileSettings = {
   layout: 'interlock',
   offsetX: 0,
   offsetY: 0,
-  gap: 0,
+  gapX: 0,
+  gapY: 0,
+  gapLinked: true,
+  rowShift: 0,
+  colShift: 0,
   rotationDeg: 0,
 };
+
+export interface TileAlignPreset {
+  id: string;
+  label: string;
+  patch: Pick<TileSettings, 'gapX' | 'gapY' | 'gapLinked' | 'rowShift' | 'colShift'>;
+}
+
+// Derived from regular pentagon golden-ratio geometry (tau = (sqrt(5)-1)/2, apothem a = cos 36°):
+//   a - 1 = (tau - 1)/2 ≈ -0.191 (golden-ratio nest)
+//   tau - 1 = -tau^2    ≈ -0.382 (base-width overlap)
+export const TILE_ALIGN_PRESETS: readonly TileAlignPreset[] = [
+  {
+    id: 'flush',
+    label: 'Flush',
+    patch: { gapX: 0, gapY: 0, gapLinked: true, rowShift: 0, colShift: 0 },
+  },
+  {
+    id: 'golden',
+    label: 'Golden',
+    patch: { gapX: -0.19, gapY: -0.19, gapLinked: true, rowShift: 0, colShift: 0 },
+  },
+  {
+    id: 'drop',
+    label: 'Drop',
+    patch: { gapX: 0, gapY: 0, gapLinked: true, rowShift: 0.5, colShift: 0 },
+  },
+  {
+    id: 'overlap',
+    label: 'Overlap',
+    patch: { gapX: -0.38, gapY: -0.25, gapLinked: false, rowShift: 0, colShift: 0 },
+  },
+  {
+    id: 'airy',
+    label: 'Airy',
+    patch: { gapX: 0.18, gapY: 0.18, gapLinked: true, rowShift: 0, colShift: 0 },
+  },
+];
 
 export interface StudioState {
   sections: Record<SectionId, SectionState>;

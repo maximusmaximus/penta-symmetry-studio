@@ -527,10 +527,10 @@ export function StudioShell() {
       <header className="pointer-events-none fixed left-4 top-4 z-20 flex items-center gap-2 sm:left-5 sm:top-5">
         <div className="pointer-events-auto flex items-center gap-2 rounded-full border border-white/15 bg-zinc-950/65 px-2.5 py-1.5 backdrop-blur-xl">
           <svg viewBox="0 0 24 24" className="h-4 w-4 shrink-0" aria-hidden="true">
-            <polygon points="12,2 21.5,8.9 17.9,20.1 6.1,20.1 2.5,8.9" fill="#238174" />
-            <polygon points="12,2 12,12 2.5,8.9" fill="#5c45aa" />
-            <polygon points="12,2 21.5,8.9 12,12" fill="#d3922e" />
-            <polygon points="12,12 21.5,8.9 17.9,20.1" fill="#c03346" />
+            <polygon points="12,2 21.5,8.9 17.9,20.1 6.1,20.1 2.5,8.9" fill="#1B9488" />
+            <polygon points="12,2 12,12 2.5,8.9" fill="#6E5CC0" />
+            <polygon points="12,2 21.5,8.9 12,12" fill="#E0A22E" />
+            <polygon points="12,12 21.5,8.9 17.9,20.1" fill="#D34754" />
           </svg>
           <span className="text-xs font-semibold tracking-wide text-white">Penta</span>
           <button

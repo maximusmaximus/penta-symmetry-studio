@@ -73,14 +73,14 @@ export function computeRegularPentagonArea(): number {
   return (5 / 2) * Math.sin((2 * Math.PI) / 5);
 }
 
-// Colors sampled directly from the reference 4-color pentagonal symmetry diagram.
+// Exact colors from dtq1997/polygon-dissection (pentagon.svg, Apache-2.0).
 export const FUNDAMENTAL_DOMAINS: Record<SectionId, FundamentalDomain> = {
   purple: {
     id: 'purple',
     label: 'Purple',
     psdName: 'Purple Layer',
-    color: '#5c45aa',
-    accentLight: '#a796ff',
+    color: '#6E5CC0',
+    accentLight: '#b4a6ff',
     hotkey: '1',
     shapes: PENTAGON_LAYER_POLYGONS.purple,
     fitBounds: PENTAGON_BOUNDS,
@@ -90,8 +90,8 @@ export const FUNDAMENTAL_DOMAINS: Record<SectionId, FundamentalDomain> = {
     id: 'gold',
     label: 'Gold',
     psdName: 'Gold Layer',
-    color: '#d3922e',
-    accentLight: '#ffd076',
+    color: '#E0A22E',
+    accentLight: '#ffd278',
     hotkey: '2',
     shapes: PENTAGON_LAYER_POLYGONS.gold,
     fitBounds: PENTAGON_BOUNDS,
@@ -101,8 +101,8 @@ export const FUNDAMENTAL_DOMAINS: Record<SectionId, FundamentalDomain> = {
     id: 'red',
     label: 'Red',
     psdName: 'Red Layer',
-    color: '#c03346',
-    accentLight: '#ff7d90',
+    color: '#D34754',
+    accentLight: '#ff909b',
     hotkey: '3',
     shapes: PENTAGON_LAYER_POLYGONS.red,
     fitBounds: PENTAGON_BOUNDS,
@@ -112,7 +112,7 @@ export const FUNDAMENTAL_DOMAINS: Record<SectionId, FundamentalDomain> = {
     id: 'teal',
     label: 'Teal',
     psdName: 'Teal Layer',
-    color: '#238174',
+    color: '#1B9488',
     accentLight: '#5ee6d2',
     hotkey: '4',
     shapes: PENTAGON_LAYER_POLYGONS.teal,
