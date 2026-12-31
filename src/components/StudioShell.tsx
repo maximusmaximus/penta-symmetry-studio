@@ -61,7 +61,7 @@ import { UndoRedoControls } from './UndoRedoControls';
 import { ViewModeToggle } from './ViewModeToggle';
 
 export function StudioShell() {
-  const { user, firebaseReady, signIn } = useAuth();
+  const { user, firebaseReady, authError, signIn, signInPopupOnly, clearError } = useAuth();
   const [state, setState] = useState<StudioState>(() => createInitialStudioState());
   const stateRef = useRef(state);
   stateRef.current = state;
@@ -101,6 +101,13 @@ export function StudioShell() {
     }
     toastTimerRef.current = window.setTimeout(() => setToast(null), 2800);
   }, []);
+
+  // Show sign-in problems (including a redirect sign-in that didn't finish) as a toast.
+  useEffect(() => {
+    if (!authError) return;
+    notify(authError);
+    clearError();
+  }, [authError, notify, clearError]);
 
   // Click anywhere outside an open floating popover (Adjust / Export) to close it.
   useEffect(() => {
@@ -341,11 +348,10 @@ export function StudioShell() {
   const handleConfirmSave = useCallback(
     async (title: string, isPublic: boolean) => {
       if (!savePreviewBlob) return;
-      let activeUser = user;
-      if (firebaseReady && !activeUser) {
-        activeUser = await signIn();
-        if (!activeUser) return;
-      }
+      // Never start a sign-in from Save: a redirect fallback would reload the page and lose
+      // unsaved work. Signed-out users save in this browser, or sign in from the Save dialog
+      // with a pop-up first.
+      const activeUser = user;
       setSaving(true);
       try {
         const record = await saveDesign({
@@ -369,8 +375,17 @@ export function StudioShell() {
         setSaving(false);
       }
     },
-    [firebaseReady, notify, savePreviewBlob, signIn, user],
+    [notify, savePreviewBlob, user],
   );
+
+  const handleSaveModalSignIn = useCallback(async () => {
+    if (!firebaseReady) {
+      notify('Sign in is coming soon — designs save right in your browser.');
+      return;
+    }
+    const nextUser = await signInPopupOnly();
+    if (nextUser) notify('Signed in. You can now save to your account.');
+  }, [firebaseReady, notify, signInPopupOnly]);
 
   const loadGallery = useCallback(
     async (tab: 'community' | 'mine') => {
@@ -427,12 +442,11 @@ export function StudioShell() {
         setState((prev) => {
           const nextSections = { ...prev.sections };
           for (const id of SECTION_IDS) {
-            if (loaded.assets[id]) {
-              nextSections[id] = {
-                asset: loaded.assets[id] ?? null,
-                transform: loaded.transforms[id] ?? { ...DEFAULT_IMAGE_TRANSFORM },
-              };
-            }
+            // Layers missing from the saved design are cleared so the opened design matches exactly.
+            nextSections[id] = {
+              asset: loaded.assets[id] ?? null,
+              transform: loaded.transforms[id] ?? { ...DEFAULT_IMAGE_TRANSFORM },
+            };
           }
           return {
             ...prev,
@@ -718,9 +732,11 @@ export function StudioShell() {
         <SaveModal
           previewUrl={savePreviewUrl}
           cloudActive={firebaseReady}
+          signedIn={Boolean(user)}
           saving={saving}
           onClose={() => setSaveOpen(false)}
           onSave={(title, isPublic) => void handleConfirmSave(title, isPublic)}
+          onSignIn={() => void handleSaveModalSignIn()}
         />
       )}
 

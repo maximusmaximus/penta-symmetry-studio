@@ -59,9 +59,13 @@ function writeLocalStorageFallback(items: StoredLocalDesign[]): void {
   try {
     window.localStorage.setItem(LS_FALLBACK_KEY, JSON.stringify(items.slice(0, 12)));
   } catch {
-    // Quota exceeded in fallback storage; fail silently.
+    // Surface the failure so callers don't report a save that never happened.
+    throw new Error(LOCAL_STORAGE_FULL_MESSAGE);
   }
 }
+
+export const LOCAL_STORAGE_FULL_MESSAGE =
+  "Couldn't save in this browser because its storage is full or unavailable. Download your design to keep it.";
 
 export async function saveLocalDesign(design: StoredLocalDesign): Promise<void> {
   if (typeof window === 'undefined') return;

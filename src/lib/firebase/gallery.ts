@@ -12,7 +12,14 @@ import {
   where,
   type Timestamp,
 } from 'firebase/firestore';
-import { deleteObject, getDownloadURL, listAll, ref, uploadBytes } from 'firebase/storage';
+import {
+  deleteObject,
+  getDownloadURL,
+  listAll,
+  ref,
+  uploadBytes,
+  type StorageReference,
+} from 'firebase/storage';
 import {
   blobToDataUrl,
   compressBlobForCloud,
@@ -35,6 +42,7 @@ import {
 import { SECTION_IDS, type PolygonModelId, type SectionId } from '@/lib/geometry/constants';
 import { isPolygonModelId, loadDissectionModel } from '@/lib/geometry/models';
 import { getFirebaseDb, getFirebaseStorage, isFirebaseConfigured } from './config';
+import { resolveDesignStorageFolder } from './designFields';
 import {
   deleteLocalDesign,
   listLocalDesigns,
@@ -64,6 +72,8 @@ export interface DesignRecord {
   sectionConfigs: Partial<Record<SectionId, DesignSectionMetadata>>;
   storageMode: 'cloud' | 'local' | 'demo';
   demoSeed?: number;
+  /** Storage folder holding this design's files (cloud designs only). */
+  storagePath?: string;
 }
 
 const DEMO_META: readonly { id: string; title: string; author: string; seed: number; bg: string }[] = [
@@ -220,6 +230,7 @@ export async function saveDesign(params: {
       tile: tileSnapshot,
       sectionConfigs,
       storageMode: 'cloud',
+      storagePath: `designs/${userId}/${designKey}`,
     };
   }
 
@@ -288,6 +299,7 @@ export async function fetchPublicGallery(): Promise<DesignRecord[]> {
           tile: normalizeTileSettings(data.tile),
           sectionConfigs: (data.sectionConfigs as Partial<Record<SectionId, DesignSectionMetadata>>) ?? {},
           storageMode: 'cloud' as const,
+          storagePath: typeof data.storagePath === 'string' ? data.storagePath : undefined,
         };
       });
       if (cloudItems.length > 0) return cloudItems;
@@ -329,6 +341,7 @@ export async function fetchUserDesigns(userId: string | null): Promise<DesignRec
           tile: normalizeTileSettings(data.tile),
           sectionConfigs: (data.sectionConfigs as Partial<Record<SectionId, DesignSectionMetadata>>) ?? {},
           storageMode: 'cloud' as const,
+          storagePath: typeof data.storagePath === 'string' ? data.storagePath : undefined,
         };
       });
     } catch {
@@ -337,6 +350,31 @@ export async function fetchUserDesigns(userId: string | null): Promise<DesignRec
   }
 
   return (await listLocalDesigns()).map(mapLocalToRecord);
+}
+
+export const DELETE_FILES_FAILED_MESSAGE =
+  "Couldn't delete this design's saved files. Please try again.";
+export const DELETE_FAILED_MESSAGE = "Couldn't delete this design. Please try again.";
+
+function isObjectNotFound(err: unknown): boolean {
+  return (err as { code?: unknown } | null)?.code === 'storage/object-not-found';
+}
+
+/** Deletes every file under a storage folder, including any nested subfolders. */
+async function deleteStorageFolder(folderRef: StorageReference): Promise<void> {
+  const listed = await listAll(folderRef);
+  await Promise.all(
+    listed.items.map(async (item) => {
+      try {
+        await deleteObject(item);
+      } catch (err) {
+        if (!isObjectNotFound(err)) throw err;
+      }
+    }),
+  );
+  for (const prefix of listed.prefixes) {
+    await deleteStorageFolder(prefix);
+  }
 }
 
 export async function deleteDesign(design: DesignRecord, user: User | null): Promise<void> {
@@ -351,20 +389,24 @@ export async function deleteDesign(design: DesignRecord, user: User | null): Pro
 
   const db = getFirebaseDb();
   const storage = getFirebaseStorage();
-  if (!db || !storage) return;
+  if (!db || !storage) throw new Error(DELETE_FAILED_MESSAGE);
 
-  await deleteDoc(doc(db, 'designs', design.id));
-
-  // Best-effort cleanup of stored files inside the user's folder.
+  // Remove stored files first so a failure never leaves an unreachable orphaned folder
+  // behind a deleted record. The record stays listed so the owner can retry.
+  const folder = resolveDesignStorageFolder(design, user.uid);
+  if (!folder) {
+    throw new Error(DELETE_FILES_FAILED_MESSAGE);
+  }
   try {
-    const match = design.previewUrl.match(/designs%2F([^%]+)%2F([^%]+)%2F/);
-    if (match) {
-      const folderRef = ref(storage, `designs/${match[1]}/${match[2]}`);
-      const listed = await listAll(folderRef);
-      await Promise.all(listed.items.map((item) => deleteObject(item)));
-    }
+    await deleteStorageFolder(ref(storage, folder));
   } catch {
-    // Non-fatal if files were already removed.
+    throw new Error(DELETE_FILES_FAILED_MESSAGE);
+  }
+
+  try {
+    await deleteDoc(doc(db, 'designs', design.id));
+  } catch {
+    throw new Error(DELETE_FAILED_MESSAGE);
   }
 }
 

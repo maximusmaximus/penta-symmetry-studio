@@ -10,7 +10,19 @@ import {
   type ReactNode,
 } from 'react';
 import type { User } from 'firebase/auth';
-import { signInWithGoogle, signOutUser, subscribeAuthState } from '@/lib/firebase/auth';
+import {
+  completeRedirectSignIn,
+  signInWithGoogle,
+  signInWithGooglePopupOnly,
+  signOutUser,
+  subscribeAuthState,
+} from '@/lib/firebase/auth';
+import {
+  POPUP_BLOCKED_SAVE_MESSAGE,
+  SIGN_OUT_FAILED_MESSAGE,
+  friendlyAuthErrorMessage,
+  isPopupUnavailable,
+} from '@/lib/firebase/authErrors';
 import { isFirebaseConfigured } from '@/lib/firebase/config';
 
 interface AuthContextValue {
@@ -19,6 +31,8 @@ interface AuthContextValue {
   firebaseReady: boolean;
   authError: string | null;
   signIn: () => Promise<User | null>;
+  /** Pop-up only sign-in for use while unsaved work is on the canvas. Never redirects. */
+  signInPopupOnly: () => Promise<User | null>;
   signOut: () => Promise<void>;
   clearError: () => void;
 }
@@ -42,6 +56,11 @@ export function AuthProvider({ children }: { children: ReactNode }) {
       setUser(nextUser);
       setLoading(false);
     });
+    // Finish a redirect sign-in, if the user is returning from one.
+    completeRedirectSignIn().catch((err: unknown) => {
+      const message = friendlyAuthErrorMessage(err);
+      if (message) setAuthError(message);
+    });
     return unsubscribe;
   }, []);
 
@@ -50,8 +69,19 @@ export function AuthProvider({ children }: { children: ReactNode }) {
     try {
       return await signInWithGoogle();
     } catch (err) {
-      const msg = err instanceof Error ? err.message : 'Sign-in failed';
-      setAuthError(msg);
+      setAuthError(friendlyAuthErrorMessage(err));
+      return null;
+    }
+  }, []);
+
+  const signInPopupOnly = useCallback(async () => {
+    setAuthError(null);
+    try {
+      return await signInWithGooglePopupOnly();
+    } catch (err) {
+      setAuthError(
+        isPopupUnavailable(err) ? POPUP_BLOCKED_SAVE_MESSAGE : friendlyAuthErrorMessage(err),
+      );
       return null;
     }
   }, []);
@@ -61,15 +91,24 @@ export function AuthProvider({ children }: { children: ReactNode }) {
     try {
       await signOutUser();
     } catch (err) {
-      setAuthError(err instanceof Error ? err.message : 'Sign-out failed');
+      setAuthError(friendlyAuthErrorMessage(err, SIGN_OUT_FAILED_MESSAGE));
     }
   }, []);
 
   const clearError = useCallback(() => setAuthError(null), []);
 
   const value = useMemo<AuthContextValue>(
-    () => ({ user, loading, firebaseReady, authError, signIn, signOut, clearError }),
-    [user, loading, firebaseReady, authError, signIn, signOut, clearError],
+    () => ({
+      user,
+      loading,
+      firebaseReady,
+      authError,
+      signIn,
+      signInPopupOnly,
+      signOut,
+      clearError,
+    }),
+    [user, loading, firebaseReady, authError, signIn, signInPopupOnly, signOut, clearError],
   );
 
   return <AuthContext.Provider value={value}>{children}</AuthContext.Provider>;
