@@ -4,7 +4,10 @@ import { useEffect, useMemo, useRef, useState } from 'react';
 import type { User } from 'firebase/auth';
 import { Check, Share2, X } from 'lucide-react';
 import { buildProfileUrl } from '@/lib/export/shareCards';
-import type { DesignRecord } from '@/lib/firebase/gallery';
+import {
+  renderSingleShapePreviewBlob,
+  type DesignRecord,
+} from '@/lib/firebase/gallery';
 import {
   deleteEntireAccount,
   needsRecentLoginForDelete,
@@ -53,12 +56,63 @@ export function ProfileModal({
   const [deleteStepOpen, setDeleteStepOpen] = useState(false);
   const [confirmHandle, setConfirmHandle] = useState('');
   const [deletingAccount, setDeletingAccount] = useState(false);
+  const [singleThumbs, setSingleThumbs] = useState<Record<string, string>>({});
+  const singleThumbUrlsRef = useRef<Record<string, string>>({});
+  const singleThumbBlobsRef = useRef<Record<string, Blob>>({});
 
-  // Only single core (non-repeated) saved compositions can be picked as the profile icon.
+  // Every saved design offers its initial single (non-tiled) shape for display & profile icon selection.
   const singleDesigns = useMemo(
-    () => designs.filter((d) => d.viewMode !== 'tile' && Boolean(d.previewUrl)),
+    () => designs.filter((d) => Boolean(d.singlePreviewUrl || d.previewUrl)),
     [designs],
   );
+
+  // Lazily render single-shape thumbnails for older tiled saves lacking `singlePreviewUrl`.
+  useEffect(() => {
+    let cancelled = false;
+    const missing = designs.filter(
+      (d) =>
+        d.viewMode === 'tile' &&
+        !d.singlePreviewUrl &&
+        !singleThumbUrlsRef.current[d.id],
+    );
+    if (missing.length === 0) return;
+
+    (async () => {
+      for (const design of missing) {
+        if (cancelled) return;
+        try {
+          const blob = await renderSingleShapePreviewBlob(design, 256);
+          if (cancelled) return;
+          const url = URL.createObjectURL(blob);
+          singleThumbBlobsRef.current[design.id] = blob;
+          singleThumbUrlsRef.current[design.id] = url;
+          setSingleThumbs((prev) => ({ ...prev, [design.id]: url }));
+        } catch {
+          // Keep existing preview URL as fallback if CORS/asset loading fails.
+        }
+      }
+    })();
+
+    return () => {
+      cancelled = true;
+    };
+  }, [designs]);
+
+  // Revoke generated thumbnail object URLs on unmount.
+  useEffect(() => {
+    const urlsRef = singleThumbUrlsRef;
+    const blobsRef = singleThumbBlobsRef;
+    return () => {
+      Object.values(urlsRef.current).forEach((url) => URL.revokeObjectURL(url));
+      urlsRef.current = {};
+      blobsRef.current = {};
+    };
+  }, []);
+
+  const getSingleShapeSrc = (design: DesignRecord): string =>
+    design.singlePreviewUrl ??
+    (design.viewMode !== 'tile' ? design.previewUrl : singleThumbs[design.id]) ??
+    design.previewUrl;
 
   useEffect(() => {
     function handleKey(e: KeyboardEvent) {
@@ -104,9 +158,20 @@ export function ProfileModal({
   const handleUseSingleDesignAsAvatar = async (design: DesignRecord) => {
     setBusyAvatar(true);
     try {
-      const res = await fetch(design.previewUrl);
-      if (!res.ok) throw new Error('Could not load saved image.');
-      const blob = await res.blob();
+      let blob: Blob;
+      if (design.singlePreviewUrl) {
+        const res = await fetch(design.singlePreviewUrl);
+        if (!res.ok) throw new Error('Could not load saved image.');
+        blob = await res.blob();
+      } else if (singleThumbBlobsRef.current[design.id]) {
+        blob = singleThumbBlobsRef.current[design.id];
+      } else if (design.viewMode === 'tile') {
+        blob = await renderSingleShapePreviewBlob(design, 256);
+      } else {
+        const res = await fetch(design.previewUrl);
+        if (!res.ok) throw new Error('Could not load saved image.');
+        blob = await res.blob();
+      }
       const updated = await uploadProfileAvatar(user.uid, blob);
       onProfileChange({
         ...profile,
@@ -310,12 +375,12 @@ export function ProfileModal({
             </div>
           </div>
 
-          {/* Pick a single core (non-repeated) saved design as profile icon */}
+          {/* Pick the initial single shape from any saved design as profile icon */}
           {singleDesigns.length > 0 && (
             <section className="rounded-2xl border border-white/10 bg-white/5 p-3">
               <div className="mb-2 flex items-center gap-1.5 text-[11px] font-medium text-zinc-200">
                 <XeroEmoji code="1f3a8" size={13} />
-                <span>Or pick a saved single pattern as your icon</span>
+                <span>Or pick a saved initial shape as your icon</span>
               </div>
               <div className="flex gap-2 overflow-x-auto pb-1">
                 {singleDesigns.map((design) => (
@@ -323,15 +388,15 @@ export function ProfileModal({
                     key={design.id}
                     type="button"
                     disabled={busyAvatar}
-                    title={`Use "${design.title}" as profile icon`}
-                    aria-label={`Use ${design.title} as profile icon`}
+                    title={`Use "${design.title}" initial shape as profile icon`}
+                    aria-label={`Use ${design.title} initial shape as profile icon`}
                     onClick={() => void handleUseSingleDesignAsAvatar(design)}
                     className="group relative h-12 w-12 shrink-0 overflow-hidden rounded-full border border-white/15 bg-zinc-900 transition hover:scale-105 hover:border-teal-400 disabled:opacity-45"
                   >
                     {/* eslint-disable-next-line @next/next/no-img-element */}
                     <img
-                      src={design.previewUrl}
-                      alt={design.title}
+                      src={getSingleShapeSrc(design)}
+                      alt={`${design.title} initial shape`}
                       className="h-full w-full object-cover"
                     />
                   </button>
@@ -400,12 +465,21 @@ export function ProfileModal({
                         onOpenDesign(design);
                         onClose();
                       }}
-                      className="h-11 w-11 shrink-0 overflow-hidden rounded-xl bg-zinc-900"
+                      title={
+                        design.viewMode === 'tile'
+                          ? 'Initial shape used to make this tile (click to open)'
+                          : 'Open pattern'
+                      }
+                      className="relative h-11 w-11 shrink-0 overflow-hidden rounded-xl bg-zinc-900"
                     >
                       {/* eslint-disable-next-line @next/next/no-img-element */}
                       <img
-                        src={design.previewUrl}
-                        alt={design.title}
+                        src={getSingleShapeSrc(design)}
+                        alt={
+                          design.viewMode === 'tile'
+                            ? `${design.title} initial shape`
+                            : design.title
+                        }
                         className="h-full w-full object-cover"
                       />
                     </button>
@@ -428,6 +502,16 @@ export function ProfileModal({
                     </div>
 
                     <div className="flex shrink-0 items-center gap-1">
+                      <button
+                        type="button"
+                        disabled={busyAvatar}
+                        onClick={() => void handleUseSingleDesignAsAvatar(design)}
+                        title="Use this initial shape as profile icon"
+                        aria-label={`Use ${design.title} initial shape as profile icon`}
+                        className="flex h-7 w-7 items-center justify-center rounded-full text-zinc-300 transition hover:bg-teal-500/20 hover:text-teal-200 disabled:opacity-45"
+                      >
+                        <XeroEmoji code="1f3a8" size={13} />
+                      </button>
                       <button
                         type="button"
                         onClick={() => onToggleDesignVisibility(design, !design.isPublic)}

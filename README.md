@@ -38,7 +38,7 @@ Includes real-time rendering, Google Sign-In with COOP popup headers, edge-rende
 
 ### 3. Profiles, Privacy & Sharing
 - **Permanent `@username` accounts**: First-time Google sign-in prompts for a unique 3–20 character username (with an explicit warning that it cannot be changed), optional avatar upload, and initial **Public / Private** setting. Your Google name, email, and Google photo are never shown publicly.
-- **Profile modal & public pages**: Change your avatar or **pick any saved single non-tiled pattern as your icon**, toggle **Public / Private**, copy your public profile link (`/u/<username>`), manage/delete saved designs, or permanently delete your account (with re-auth and full data removal).
+- **Profile modal & public pages**: Change your avatar or **pick the initial single shape from any saved design (including tiled designs)** as your icon, toggle **Public / Private**, copy your public profile link (`/u/<username>`), manage/delete saved designs (each row shows its initial single shape), or permanently delete your account (with re-auth and full data removal).
 - **Share view & social cards**: Every saved design includes a copyable link plus downloadable **`1200×630` OG** and **`1600×900` X.com** cards. Public designs also get server-rendered meta tags at `/s/<id>` on Cloudflare Pages.
 - **Zero-config fallback**: When cloud variables are omitted, the app runs seamlessly with browser-local storage and starter presets.
 

@@ -402,12 +402,25 @@ export function StudioShell() {
           // Non-fatal: still save the design cleanly even if card generation fails.
         }
 
+        let singlePreviewBlob: Blob | null = null;
+        if (stateRef.current.viewMode === 'tile') {
+          try {
+            singlePreviewBlob = await renderPreviewBlob(
+              { ...stateRef.current, viewMode: 'compose', showGuides: false },
+              512,
+            );
+          } catch {
+            // Non-fatal: Profile modal can lazily render the initial shape if needed.
+          }
+        }
+
         const record = await saveDesign({
           state: stateRef.current,
           title,
           isPublic,
           user: activeUser,
           previewBlob: savePreviewBlob,
+          singlePreviewBlob,
           authorUsername,
           authorAvatarUrl,
           ogBlob: isPublic ? generatedCards?.ogBlob ?? null : null,

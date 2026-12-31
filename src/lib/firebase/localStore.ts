@@ -13,6 +13,7 @@ export interface StoredLocalDesign {
   viewMode?: ViewMode;
   tile?: TileSettings;
   previewDataUrl: string;
+  singlePreviewDataUrl?: string;
   sectionConfigs: Partial<
     Record<
       SectionId,
