@@ -1,18 +1,29 @@
 'use client';
 
 import { useEffect, useState } from 'react';
-import { Globe, Lock, X } from 'lucide-react';
+import { Globe, Lock, LogIn, X } from 'lucide-react';
 import { InfoPopover } from './InfoPopover';
 
 interface SaveModalProps {
   previewUrl: string | null;
   cloudActive: boolean;
+  signedIn: boolean;
   saving: boolean;
   onClose: () => void;
   onSave: (title: string, isPublic: boolean) => void;
+  onSignIn: () => void;
 }
 
-export function SaveModal({ previewUrl, cloudActive, saving, onClose, onSave }: SaveModalProps) {
+export function SaveModal({
+  previewUrl,
+  cloudActive,
+  signedIn,
+  saving,
+  onClose,
+  onSave,
+  onSignIn,
+}: SaveModalProps) {
+  const needsSignIn = cloudActive && !signedIn;
   const [title, setTitle] = useState('');
   const [isPublic, setIsPublic] = useState(true);
 
@@ -46,7 +57,7 @@ export function SaveModal({ previewUrl, cloudActive, saving, onClose, onSave }: 
           <div className="flex items-center gap-2">
             <h2 className="text-sm font-semibold text-white">Save</h2>
             <span className="rounded-full border border-white/10 bg-white/5 px-2 py-0.5 text-[10px] text-zinc-300">
-              {cloudActive ? 'Account' : 'This browser'}
+              {cloudActive && signedIn ? 'Account' : 'This browser'}
             </span>
           </div>
           <div className="flex items-center gap-1.5">
@@ -116,6 +127,24 @@ export function SaveModal({ previewUrl, cloudActive, saving, onClose, onSave }: 
           </button>
         </div>
 
+        {needsSignIn && (
+          <div className="mb-3 rounded-2xl border border-white/10 bg-white/5 p-3">
+            <p className="mb-2 text-xs leading-relaxed text-zinc-300">
+              Sign in to save to your account and publish on the site. Or save right in this
+              browser below.
+            </p>
+            <button
+              type="button"
+              onClick={onSignIn}
+              disabled={saving}
+              className="flex w-full items-center justify-center gap-2 rounded-xl border border-white/20 bg-white/10 py-2 text-xs font-medium text-white transition hover:bg-white/15 disabled:opacity-50"
+            >
+              <LogIn className="h-3.5 w-3.5" aria-hidden="true" />
+              <span>Sign in</span>
+            </button>
+          </div>
+        )}
+
         <button
           type="submit"
           disabled={saving || !previewUrl}
@@ -123,11 +152,13 @@ export function SaveModal({ previewUrl, cloudActive, saving, onClose, onSave }: 
         >
           {saving
             ? 'Saving…'
-            : cloudActive
-              ? isPublic
-                ? 'Save & Publish'
-                : 'Save Private'
-              : 'Save'}
+            : needsSignIn
+              ? 'Save in this browser'
+              : cloudActive
+                ? isPublic
+                  ? 'Save & Publish'
+                  : 'Save Private'
+                : 'Save'}
         </button>
       </form>
     </div>
