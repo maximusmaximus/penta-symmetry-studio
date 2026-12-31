@@ -137,7 +137,7 @@ async function renderSingleTileSurface(
           originY: height / 2,
           scale: Math.min(width, height) / 2,
         }
-      : getPentagonFrame(width, height, 0.44);
+      : getPentagonFrame(width, height, 0.44, state.modelId);
 
     const baseOptions = {
       width,
@@ -215,6 +215,7 @@ export async function renderHighResComposite(
           stampTiledSurface(ctx, tileCanvas, width, height, state.tile, {
             backgroundColor: options.transparent ? undefined : state.backgroundColor,
             showTileBorders: false,
+            modelId: state.modelId,
           });
         } finally {
           releaseRenderCanvas(tileCanvas);
@@ -298,6 +299,7 @@ export function renderSectionLayerImageData(
       outCtx.imageSmoothingQuality = 'high';
       stampTiledSurface(outCtx, tileCanvas, canvasWidth, canvasHeight, state.tile, {
         showTileBorders: false,
+        modelId: state.modelId,
       });
       const imageData = outCtx.getImageData(0, 0, canvasWidth, canvasHeight);
       return { imageData, left: 0, top: 0, width: canvasWidth, height: canvasHeight };
@@ -307,7 +309,7 @@ export function renderSectionLayerImageData(
     }
   }
 
-  const frame = getPentagonFrame(canvasWidth, canvasHeight, 0.44);
+  const frame = getPentagonFrame(canvasWidth, canvasHeight, 0.44, state.modelId);
   const scale = frame.scale;
   const radius = getSectionMaxRadius(sectionId);
   const centerX = frame.originX;

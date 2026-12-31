@@ -10,6 +10,7 @@ import {
 import type { ImageTransform, StudioState, TileSettings } from '@/lib/engine/types';
 import type { SectionId } from '@/lib/geometry/constants';
 import { FUNDAMENTAL_DOMAINS } from '@/lib/geometry/domains';
+import { POLYGON_MODELS } from '@/lib/geometry/models';
 import { hitTestSection } from '@/lib/geometry/symmetry';
 
 interface StudioCanvasProps {
@@ -90,7 +91,7 @@ export function StudioCanvas({
       const tileDisplayPx = Math.min(width, height) * current.tile.scale;
       // Quantize resolution buckets slightly so smooth scaling stays silky 60fps.
       const desired = Math.min(1024, Math.max(256, Math.ceil((tileDisplayPx * dpr) / 128) * 128));
-      const parts: string[] = [String(desired)];
+      const parts: string[] = [current.modelId, String(desired)];
       for (const id of ['purple', 'gold', 'red', 'teal'] as const) {
         const s = current.sections[id];
         parts.push(
@@ -150,6 +151,7 @@ export function StudioCanvas({
       stampTiledSurface(ctx, tileSurface, width, height, current.tile, {
         backgroundColor: current.backgroundColor,
         showTileBorders: current.showGuides,
+        modelId: current.modelId,
       });
       return;
     }
@@ -217,7 +219,7 @@ export function StudioCanvas({
 
   const toNormalizedCoords = (clientX: number, clientY: number) => {
     const { width, height } = sizeRef.current;
-    const frame = getPentagonFrame(width, height, 0.44);
+    const frame = getPentagonFrame(width, height, 0.44, stateRef.current.modelId);
     return {
       x: (clientX - frame.originX) / Math.max(1, frame.scale),
       y: (clientY - frame.originY) / Math.max(1, frame.scale),
@@ -277,7 +279,7 @@ export function StudioCanvas({
     }
 
     const norm = toNormalizedCoords(e.clientX, e.clientY);
-    const hit = hitTestSection(norm.x, norm.y);
+    const hit = hitTestSection(norm.x, norm.y, current.modelId);
     if (!hit) {
       dragRef.current = null;
       return;
@@ -339,7 +341,11 @@ export function StudioCanvas({
         onGestureStart();
       }
       const tile = stateRef.current.tile;
-      const { dx: stepX, dy: stepY } = getPentagonLatticeMetrics(Math.min(width, height), tile);
+      const { dx: stepX, dy: stepY } = getPentagonLatticeMetrics(
+        Math.min(width, height),
+        tile,
+        stateRef.current.modelId,
+      );
       const rad = (-tile.rotationDeg * Math.PI) / 180;
       const localDx = dx * Math.cos(rad) - dy * Math.sin(rad);
       const localDy = dx * Math.sin(rad) + dy * Math.cos(rad);
@@ -358,8 +364,8 @@ export function StudioCanvas({
       onGestureStart();
     }
 
-    const frame = getPentagonFrame(width, height, 0.44);
-    const bounds = FUNDAMENTAL_DOMAINS[drag.section].fitBounds;
+    const frame = getPentagonFrame(width, height, 0.44, stateRef.current.modelId);
+    const bounds = POLYGON_MODELS[stateRef.current.modelId].bounds;
     const denomX = Math.max(24, bounds.width * frame.scale);
     const denomY = Math.max(24, bounds.height * frame.scale);
 
@@ -428,7 +434,7 @@ export function StudioCanvas({
     e.preventDefault();
     e.dataTransfer.dropEffect = 'copy';
     const norm = toNormalizedCoords(e.clientX, e.clientY);
-    const hit = hitTestSection(norm.x, norm.y);
+    const hit = hitTestSection(norm.x, norm.y, stateRef.current.modelId);
     if (hit && hit !== dragHoverSection) {
       setDragHoverSection(hit);
       onSelectSection(hit);
@@ -445,7 +451,8 @@ export function StudioCanvas({
     if (stateRef.current.viewMode === 'tile') return;
     e.preventDefault();
     const norm = toNormalizedCoords(e.clientX, e.clientY);
-    const hit = hitTestSection(norm.x, norm.y) ?? stateRef.current.activeSection;
+    const hit =
+      hitTestSection(norm.x, norm.y, stateRef.current.modelId) ?? stateRef.current.activeSection;
     setDragHoverSection(null);
     const file = e.dataTransfer.files?.[0];
     if (file && file.type.startsWith('image/')) {

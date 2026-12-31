@@ -24,11 +24,16 @@ import { renderPreviewBlob } from '@/lib/engine/highResRenderer';
 import {
   createInitialStudioState,
   DEFAULT_IMAGE_TRANSFORM,
+  DEFAULT_TILE_SETTINGS,
+  normalizeTileSettings,
   type ImageTransform,
   type SectionAsset,
   type StudioState,
+  type TileSettings,
+  type ViewMode,
 } from '@/lib/engine/types';
-import { SECTION_IDS, type SectionId } from '@/lib/geometry/constants';
+import { SECTION_IDS, type PolygonModelId, type SectionId } from '@/lib/geometry/constants';
+import { isPolygonModelId, loadDissectionModel } from '@/lib/geometry/models';
 import { getFirebaseDb, getFirebaseStorage, isFirebaseConfigured } from './config';
 import {
   deleteLocalDesign,
@@ -53,6 +58,9 @@ export interface DesignRecord {
   isPublic: boolean;
   createdAt: number;
   backgroundColor: string;
+  modelId: PolygonModelId;
+  viewMode: ViewMode;
+  tile: TileSettings;
   sectionConfigs: Partial<Record<SectionId, DesignSectionMetadata>>;
   storageMode: 'cloud' | 'local' | 'demo';
   demoSeed?: number;
@@ -91,6 +99,9 @@ async function buildDemoGallery(): Promise<DesignRecord[]> {
         isPublic: true,
         createdAt: Date.now() - (i + 1) * 86_400_000,
         backgroundColor: meta.bg,
+        modelId: 'pentagon',
+        viewMode: 'compose',
+        tile: { ...DEFAULT_TILE_SETTINGS },
         sectionConfigs: {},
         storageMode: 'demo',
         demoSeed: meta.seed,
@@ -126,6 +137,9 @@ function mapLocalToRecord(item: StoredLocalDesign): DesignRecord {
     isPublic: item.isPublic,
     createdAt: item.createdAt,
     backgroundColor: item.backgroundColor,
+    modelId: isPolygonModelId(item.modelId) ? item.modelId : 'pentagon',
+    viewMode: item.viewMode === 'tile' ? 'tile' : 'compose',
+    tile: normalizeTileSettings(item.tile),
     sectionConfigs,
     storageMode: 'local',
   };
@@ -174,6 +188,7 @@ export async function saveDesign(params: {
       }
     }
 
+    const tileSnapshot = { ...params.state.tile };
     const docRef = await addDoc(collection(db, 'designs'), {
       title: cleanTitle,
       authorId: userId,
@@ -182,6 +197,9 @@ export async function saveDesign(params: {
       previewUrl,
       isPublic: params.isPublic,
       backgroundColor: params.state.backgroundColor,
+      modelId: params.state.modelId,
+      viewMode: params.state.viewMode,
+      tile: tileSnapshot,
       sectionConfigs,
       storagePath: `designs/${userId}/${designKey}`,
       createdAt: serverTimestamp(),
@@ -197,6 +215,9 @@ export async function saveDesign(params: {
       isPublic: params.isPublic,
       createdAt: Date.now(),
       backgroundColor: params.state.backgroundColor,
+      modelId: params.state.modelId,
+      viewMode: params.state.viewMode,
+      tile: tileSnapshot,
       sectionConfigs,
       storageMode: 'cloud',
     };
@@ -228,6 +249,9 @@ export async function saveDesign(params: {
     isPublic: params.isPublic,
     createdAt: Date.now(),
     backgroundColor: params.state.backgroundColor,
+    modelId: params.state.modelId,
+    viewMode: params.state.viewMode,
+    tile: { ...params.state.tile },
     previewDataUrl,
     sectionConfigs: localSections,
   };
@@ -259,6 +283,9 @@ export async function fetchPublicGallery(): Promise<DesignRecord[]> {
           isPublic: Boolean(data.isPublic),
           createdAt: toTimestampMs(data.createdAt),
           backgroundColor: String(data.backgroundColor ?? '#0a0b0e'),
+          modelId: isPolygonModelId(data.modelId) ? data.modelId : ('pentagon' as PolygonModelId),
+          viewMode: data.viewMode === 'tile' ? ('tile' as ViewMode) : ('compose' as ViewMode),
+          tile: normalizeTileSettings(data.tile),
           sectionConfigs: (data.sectionConfigs as Partial<Record<SectionId, DesignSectionMetadata>>) ?? {},
           storageMode: 'cloud' as const,
         };
@@ -297,6 +324,9 @@ export async function fetchUserDesigns(userId: string | null): Promise<DesignRec
           isPublic: Boolean(data.isPublic),
           createdAt: toTimestampMs(data.createdAt),
           backgroundColor: String(data.backgroundColor ?? '#0a0b0e'),
+          modelId: isPolygonModelId(data.modelId) ? data.modelId : ('pentagon' as PolygonModelId),
+          viewMode: data.viewMode === 'tile' ? ('tile' as ViewMode) : ('compose' as ViewMode),
+          tile: normalizeTileSettings(data.tile),
           sectionConfigs: (data.sectionConfigs as Partial<Record<SectionId, DesignSectionMetadata>>) ?? {},
           storageMode: 'cloud' as const,
         };
@@ -342,16 +372,26 @@ export async function loadDesignIntoStudio(
   design: DesignRecord,
 ): Promise<{
   backgroundColor: string;
+  modelId: PolygonModelId;
+  viewMode: ViewMode;
+  tile: TileSettings;
   assets: Partial<Record<SectionId, SectionAsset>>;
   transforms: Partial<Record<SectionId, ImageTransform>>;
 }> {
+  const modelId: PolygonModelId = isPolygonModelId(design.modelId) ? design.modelId : 'pentagon';
+  if (modelId !== 'pentagon') {
+    await loadDissectionModel(modelId);
+  }
+  const viewMode: ViewMode = design.viewMode === 'tile' ? 'tile' : 'compose';
+  const tile = normalizeTileSettings(design.tile);
+
   if (design.storageMode === 'demo' && design.demoSeed !== undefined) {
     const assets = await createDemoArtSet(design.demoSeed);
     const transforms: Partial<Record<SectionId, ImageTransform>> = {};
     for (const id of SECTION_IDS) {
       transforms[id] = { ...DEFAULT_IMAGE_TRANSFORM };
     }
-    return { backgroundColor: design.backgroundColor, assets, transforms };
+    return { backgroundColor: design.backgroundColor, modelId, viewMode, tile, assets, transforms };
   }
 
   const assets: Partial<Record<SectionId, SectionAsset>> = {};
@@ -376,6 +416,9 @@ export async function loadDesignIntoStudio(
 
   return {
     backgroundColor: design.backgroundColor,
+    modelId,
+    viewMode,
+    tile,
     assets,
     transforms,
   };

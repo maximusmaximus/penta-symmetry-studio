@@ -95,9 +95,15 @@ export function TransformPopover({
             max={4}
             step={0.01}
             disabled={!hasImage}
+            title="Double-click to reset to 100%"
             value={transform.scale}
             onPointerDown={onStartGesture}
             onKeyDown={onStartGesture}
+            onDoubleClick={() => {
+              if (!hasImage) return;
+              onStartGesture();
+              onChangeTransform({ scale: 1 });
+            }}
             onChange={(e) => onChangeTransform({ scale: Number(e.target.value) })}
             className="h-1.5 w-full cursor-pointer appearance-none rounded-full bg-white/15 accent-purple-400 disabled:opacity-40"
           />
@@ -114,9 +120,15 @@ export function TransformPopover({
             max={180}
             step={1}
             disabled={!hasImage}
+            title="Double-click to reset to 0°"
             value={transform.rotationDeg}
             onPointerDown={onStartGesture}
             onKeyDown={onStartGesture}
+            onDoubleClick={() => {
+              if (!hasImage) return;
+              onStartGesture();
+              onChangeTransform({ rotationDeg: 0 });
+            }}
             onChange={(e) => onChangeTransform({ rotationDeg: Number(e.target.value) })}
             className="h-1.5 w-full cursor-pointer appearance-none rounded-full bg-white/15 accent-purple-400 disabled:opacity-40"
           />

@@ -1,10 +1,14 @@
-import { CONGRUENCE_ROTATION_DEG, RENDER_ORDER, SECTION_IDS, type SectionId } from '@/lib/geometry/constants';
+import { RENDER_ORDER, SECTION_IDS, type PolygonModelId, type SectionId } from '@/lib/geometry/constants';
 import {
   FUNDAMENTAL_DOMAINS,
   PENTAGON_OUTER_VERTICES,
-  PENTAGON_Y_CENTER_OFFSET,
   getSectionPath2D,
 } from '@/lib/geometry/domains';
+import {
+  POLYGON_MODELS,
+  getLoadedSectionPath2D,
+  getModelOuterPath2D,
+} from '@/lib/geometry/models';
 import type { ImageTransform, SectionAsset, StudioState, TileLayout, TileSettings } from './types';
 
 export interface RenderOptions {
@@ -51,14 +55,19 @@ export interface PentagonFrame {
 }
 
 /**
- * Computes the optical centered frame for the upright regular pentagon inside any canvas.
+ * Computes the optical centered frame for the active upright regular polygon inside any canvas.
  * Shared across viewport canvas rendering, pointer hit-testing, drag math, and high-res export.
  */
-export function getPentagonFrame(width: number, height: number, fillRatio = 0.44): PentagonFrame {
+export function getPentagonFrame(
+  width: number,
+  height: number,
+  fillRatio = 0.44,
+  modelId: PolygonModelId = 'pentagon',
+): PentagonFrame {
   const scale = Math.min(width, height) * fillRatio;
   return {
     originX: width / 2,
-    originY: height / 2 + scale * PENTAGON_Y_CENTER_OFFSET,
+    originY: height / 2 + scale * POLYGON_MODELS[modelId].yCenterOffset,
     scale,
   };
 }
@@ -90,13 +99,20 @@ function getOuterPentagonPath2D(): Path2D {
 
 const OUTER_PENTAGON_PATH = typeof Path2D !== 'undefined' ? getOuterPentagonPath2D() : null;
 
+function resolveSectionPath2D(modelId: PolygonModelId, sectionId: SectionId): Path2D | null {
+  if (modelId === 'pentagon') {
+    return getSectionPath2D(sectionId);
+  }
+  return getLoadedSectionPath2D(modelId, sectionId);
+}
+
 function drawCoverImage(
   ctx: CanvasRenderingContext2D | OffscreenCanvasRenderingContext2D,
   asset: SectionAsset,
   transform: ImageTransform,
-  sectionId: SectionId,
+  modelId: PolygonModelId,
 ): void {
-  const bounds = FUNDAMENTAL_DOMAINS[sectionId].fitBounds;
+  const bounds = POLYGON_MODELS[modelId].bounds;
   const cx = bounds.minX + bounds.width / 2;
   const cy = bounds.minY + bounds.height / 2;
 
@@ -129,7 +145,7 @@ function drawCoverImage(
 
 /**
  * Renders one dynamic multi-polygon layer (purple, gold, red, or teal) using evenodd clipping
- * so every shattered piece and interior hole matches the reference diagram accurately.
+ * so every shattered piece and interior hole matches the active dissection model accurately.
  */
 export function renderSectionPass(
   ctx: CanvasRenderingContext2D | OffscreenCanvasRenderingContext2D,
@@ -137,7 +153,8 @@ export function renderSectionPass(
   sectionId: SectionId,
 ): void {
   const { width, height, state, showEmptyTints = false, highlightActive = false } = options;
-  const defaultFrame = getPentagonFrame(width, height, 0.44);
+  const modelId = state.modelId;
+  const defaultFrame = getPentagonFrame(width, height, 0.44, modelId);
   const originX = options.originX ?? defaultFrame.originX;
   const originY = options.originY ?? defaultFrame.originY;
   const scale = options.scale ?? defaultFrame.scale;
@@ -147,8 +164,10 @@ export function renderSectionPass(
     return;
   }
 
+  const clipPath = resolveSectionPath2D(modelId, sectionId);
+  if (!clipPath) return;
+
   const domain = FUNDAMENTAL_DOMAINS[sectionId];
-  const clipPath = getSectionPath2D(sectionId);
   const isActive = highlightActive && state.activeSection === sectionId;
 
   ctx.save();
@@ -162,15 +181,18 @@ export function renderSectionPass(
     ctx.globalAlpha = 1;
 
     ctx.clip(clipPath, 'evenodd');
-    drawCoverImage(ctx, section.asset, section.transform, sectionId);
+    drawCoverImage(ctx, section.asset, section.transform, modelId);
   } else if (showEmptyTints) {
     ctx.fillStyle = domain.color;
     ctx.globalAlpha = isActive ? 1 : 0.88;
     ctx.fill(clipPath, 'evenodd');
-    ctx.strokeStyle = domain.color;
-    ctx.lineWidth = 0.8 / Math.max(1, scale);
-    ctx.lineJoin = 'round';
-    ctx.stroke(clipPath);
+    // Only stroke individual piece edges on the compact pentagon model to keep 7/9-gon at 60fps.
+    if (modelId === 'pentagon') {
+      ctx.strokeStyle = domain.color;
+      ctx.lineWidth = 0.8 / Math.max(1, scale);
+      ctx.lineJoin = 'round';
+      ctx.stroke(clipPath);
+    }
   }
 
   ctx.restore();
@@ -181,7 +203,8 @@ export function renderGuidesPass(
   options: RenderOptions,
 ): void {
   const { width, height, state, highlightActive = false } = options;
-  const defaultFrame = getPentagonFrame(width, height, 0.44);
+  const modelId = state.modelId;
+  const defaultFrame = getPentagonFrame(width, height, 0.44, modelId);
   const originX = options.originX ?? defaultFrame.originX;
   const originY = options.originY ?? defaultFrame.originY;
   const scale = options.scale ?? defaultFrame.scale;
@@ -197,18 +220,23 @@ export function renderGuidesPass(
   ctx.lineCap = 'round';
   ctx.lineJoin = 'round';
 
-  ctx.strokeStyle = isLightBg ? 'rgba(15, 23, 42, 0.25)' : 'rgba(255, 255, 255, 0.52)';
-  ctx.lineWidth = pxLine * 0.9;
-  for (const id of SECTION_IDS) {
-    ctx.stroke(getSectionPath2D(id));
+  if (modelId === 'pentagon') {
+    ctx.strokeStyle = isLightBg ? 'rgba(15, 23, 42, 0.25)' : 'rgba(255, 255, 255, 0.52)';
+    ctx.lineWidth = pxLine * 0.9;
+    for (const id of SECTION_IDS) {
+      ctx.stroke(getSectionPath2D(id));
+    }
   }
 
-  const outer = OUTER_PENTAGON_PATH ?? getOuterPentagonPath2D();
+  const outer =
+    modelId === 'pentagon'
+      ? OUTER_PENTAGON_PATH ?? getOuterPentagonPath2D()
+      : getModelOuterPath2D(modelId);
   ctx.strokeStyle = isLightBg ? 'rgba(15, 23, 42, 0.35)' : 'rgba(255, 255, 255, 0.65)';
   ctx.lineWidth = pxLine * 1.15;
   ctx.stroke(outer);
 
-  if (highlightActive) {
+  if (highlightActive && modelId === 'pentagon') {
     const activeDomain = FUNDAMENTAL_DOMAINS[state.activeSection];
     ctx.strokeStyle = activeDomain.accentLight;
     ctx.globalAlpha = 0.95;
@@ -247,13 +275,13 @@ export function renderSymmetryPattern(
 }
 
 /**
- * Computes exact lattice pitch and periodicity for all 4 pentagon tiling layouts.
- * Independent gapX / gapY (down to -0.5) pull pentagons closer to overlap cleanly,
- * while rowShift / colShift stagger alternating rows and columns.
+ * Computes exact lattice pitch and periodicity for all 4 tiling layouts across pentagon (5),
+ * heptagon (7), and nonagon (9) models.
  */
 export function getPentagonLatticeMetrics(
   minDim: number,
   tileSettings: TileSettings,
+  modelId: PolygonModelId = 'pentagon',
 ): {
   radius: number;
   factorX: number;
@@ -269,6 +297,7 @@ export function getPentagonLatticeMetrics(
   isMirror: boolean;
   isTurn: boolean;
 } {
+  const meta = POLYGON_MODELS[modelId];
   const clampedScale = Math.max(0.15, Math.min(1.0, tileSettings.scale));
   const clampedGapX = clampTileGap(tileSettings.gapX);
   const clampedGapY = clampTileGap(tileSettings.gapY);
@@ -281,16 +310,17 @@ export function getPentagonLatticeMetrics(
   const isMirror = tileSettings.layout === 'mirror';
   const isTurn = tileSettings.layout === 'turn';
 
-  const dx = (isInterlocked ? PENTAGON_EDGE_DX : PENTAGON_WIDTH_NORM) * radius * factorX;
-  const dy = PENTAGON_HEIGHT_NORM * radius * factorY;
-  const invShiftY = isInterlocked ? PENTAGON_EDGE_DY * radius * factorY : 0;
+  const dx = (isInterlocked ? meta.edgeDx : meta.widthNorm) * radius * factorX;
+  const dy = meta.heightNorm * radius * factorY;
+  const invShiftY = isInterlocked ? meta.edgeDy * radius * factorY : 0;
   const rowShiftPx = clampedRowShift * dx;
   const colShiftPx = clampedColShift * dy;
 
   const hasRowShift = Math.abs(clampedRowShift) > 1e-6;
   const hasColShift = Math.abs(clampedColShift) > 1e-6;
-  const periodCols = isTurn ? (hasColShift ? 10 : 5) : isInterlocked || hasColShift ? 2 : 1;
-  const periodRows = isTurn ? (hasRowShift ? 10 : 5) : isMirror || hasRowShift ? 2 : 1;
+  const n = meta.sides;
+  const periodCols = isTurn ? (hasColShift ? n * 2 : n) : isInterlocked || hasColShift ? 2 : 1;
+  const periodRows = isTurn ? (hasRowShift ? n * 2 : n) : isMirror || hasRowShift ? 2 : 1;
 
   return {
     radius,
@@ -313,13 +343,15 @@ export function getTileCellRotationDeg(
   layout: TileLayout,
   col: number,
   row: number,
+  modelId: PolygonModelId = 'pentagon',
 ): number {
   if (layout === 'interlock' || layout === 'mirror') {
     return Math.abs(col) % 2 === 1 ? 180 : 0;
   }
   if (layout === 'turn') {
-    const step = (((col + row) % 5) + 5) % 5;
-    return (step * CONGRUENCE_ROTATION_DEG) % 360;
+    const meta = POLYGON_MODELS[modelId];
+    const step = (((col + row) % meta.sides) + meta.sides) % meta.sides;
+    return (step * meta.turnDeg) % 360;
   }
   return 0;
 }
@@ -329,14 +361,15 @@ export function isInterlockedLayout(layout: TileLayout): boolean {
 }
 
 /**
- * Computes pentagon tiling placements covering [0, width] x [0, height] (or the full rotated
- * diagonal square when rotationDeg != 0). Transparent outside each pentagon so negative gaps
- * produce layered overlapping pentagram patterns.
+ * Computes tiling placements covering [0, width] x [0, height] (or the full rotated
+ * diagonal square when rotationDeg != 0). Transparent outside each polygon so negative gaps
+ * produce layered overlapping star patterns.
  */
 export function computeTilePlacements(
   width: number,
   height: number,
   tileSettings: TileSettings,
+  modelId: PolygonModelId = 'pentagon',
 ): TilePlacement[] {
   const minDim = Math.max(1, Math.min(width, height));
   const {
@@ -349,7 +382,7 @@ export function computeTilePlacements(
     periodCols,
     periodRows,
     isMirror,
-  } = getPentagonLatticeMetrics(minDim, tileSettings);
+  } = getPentagonLatticeMetrics(minDim, tileSettings, modelId);
 
   const periodX = dx * periodCols;
   const periodY = dy * periodRows;
@@ -380,7 +413,7 @@ export function computeTilePlacements(
 
     for (let col = minCol; col <= maxCol; col++) {
       const isOddCol = Math.abs(col) % 2 === 1;
-      const angleDeg = getTileCellRotationDeg(tileSettings.layout, col, row);
+      const angleDeg = getTileCellRotationDeg(tileSettings.layout, col, row, modelId);
       const inverted = angleDeg === 180;
       const cx = originX + col * dx + oddRowOffsetX;
       const cy = rowBaseY + (isOddCol ? invShiftY + colShiftPx : 0);
@@ -403,8 +436,8 @@ export function computeTilePlacements(
 }
 
 /**
- * Stamps a transparent-backed square pentagon motif canvas (where normalized radius 1.0
- * maps to half the tile surface side) across the computed pentagon lattice.
+ * Stamps a transparent-backed square motif canvas (where normalized radius 1.0
+ * maps to half the tile surface side) across the computed regular polygon lattice.
  */
 export function stampTiledSurface(
   ctx: CanvasRenderingContext2D | OffscreenCanvasRenderingContext2D,
@@ -412,15 +445,16 @@ export function stampTiledSurface(
   width: number,
   height: number,
   tileSettings: TileSettings,
-  options?: { backgroundColor?: string; showTileBorders?: boolean },
+  options?: { backgroundColor?: string; showTileBorders?: boolean; modelId?: PolygonModelId },
 ): void {
+  const modelId = options?.modelId ?? 'pentagon';
   ctx.clearRect(0, 0, width, height);
   if (options?.backgroundColor) {
     ctx.fillStyle = options.backgroundColor;
     ctx.fillRect(0, 0, width, height);
   }
 
-  const placements = computeTilePlacements(width, height, tileSettings);
+  const placements = computeTilePlacements(width, height, tileSettings, modelId);
   if (placements.length === 0) return;
 
   const radius = placements[0].radius;
@@ -452,7 +486,10 @@ export function stampTiledSurface(
     const isLightBg =
       options.backgroundColor?.toLowerCase() === '#ffffff' ||
       options.backgroundColor?.toLowerCase() === '#f5f0e8';
-    const outer = OUTER_PENTAGON_PATH ?? getOuterPentagonPath2D();
+    const outer =
+      modelId === 'pentagon'
+        ? OUTER_PENTAGON_PATH ?? getOuterPentagonPath2D()
+        : getModelOuterPath2D(modelId);
     ctx.strokeStyle = isLightBg ? 'rgba(15,23,42,0.32)' : 'rgba(255,255,255,0.38)';
     ctx.lineWidth = 1 / Math.max(1, radius);
     ctx.lineJoin = 'round';

@@ -16,7 +16,7 @@ import {
   getPentagonLatticeMetrics,
   getTileCellRotationDeg,
 } from '../renderer';
-import { DEFAULT_TILE_SETTINGS, createInitialStudioState, type SectionAsset } from '../types';
+import { DEFAULT_TILE_SETTINGS, createInitialStudioState, normalizeTileSettings, type SectionAsset } from '../types';
 
 function mockAsset(name: string): SectionAsset {
   return {
@@ -99,6 +99,27 @@ describe('undo/redo history stack', () => {
 
     const orphans = findOrphanedAssets(p3.evicted, captureSnapshot(s0), stack);
     expect(orphans).toEqual([assetA]);
+  });
+
+  it('tracks polygon modelId switches cleanly across undo and redo', () => {
+    const s0 = createInitialStudioState();
+    const s1 = { ...s0, modelId: 'heptagon' as const };
+    const stack = pushHistorySnapshot(createHistoryStack(), captureSnapshot(s0)).stack;
+    const u = stepUndo(stack, captureSnapshot(s1));
+    expect(u.target?.modelId).toBe('pentagon');
+    const r = stepRedo(u.stack, u.target!);
+    expect(r.target?.modelId).toBe('heptagon');
+  });
+
+  it('normalizes legacy saved tile settings safely (gap -> gapX/gapY)', () => {
+    const legacy = normalizeTileSettings({ scale: 0.45, layout: 'mirror', gap: -0.25, rotationDeg: 18 });
+    expect(legacy.gapX).toBe(-0.25);
+    expect(legacy.gapY).toBe(-0.25);
+    expect(legacy.gapLinked).toBe(true);
+    expect(legacy.rowShift).toBe(0);
+    expect(legacy.colShift).toBe(0);
+    expect(legacy.layout).toBe('mirror');
+    expect(legacy.rotationDeg).toBe(18);
   });
 });
 

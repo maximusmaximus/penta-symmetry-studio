@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { DEFAULT_IMAGE_TRANSFORM, DEFAULT_TILE_SETTINGS } from '@/lib/engine/types';
+import { registerDissectionModel } from '@/lib/geometry/models';
 import { buildSymmetrySvg } from '../exportSvg';
 import { injectJpegDpi } from '../jpgDpi';
 import { crc32, injectPngDpi } from '../pngDpi';
@@ -164,5 +165,25 @@ describe('SVG export builder', () => {
       heightIn: 11,
     });
     expect(landscape).toContain('width="14in" height="11in" viewBox="0 0 1008 792"');
+  });
+
+  it('reuses a single base <path> and 6π/7 turn rotation for lazy-loaded heptagon SVGs', () => {
+    registerDissectionModel({
+      id: 'heptagon',
+      sides: 7,
+      angleDeg: -154.285714,
+      pivot: [-0.1084709, -0.0247578],
+      d: 'M-0.2 -0.2L0.2 -0.2L0.2 0.2L-0.2 0.2Z',
+    });
+    const svg = buildSymmetrySvg({
+      modelId: 'heptagon',
+      backgroundColor: '#0a0b0e',
+      includeGuides: false,
+      sections: {},
+      tile: { ...DEFAULT_TILE_SETTINGS, layout: 'turn' },
+    });
+    expect(svg).toContain('id="poly-base"');
+    expect(svg).toContain('<use href="#poly-base"');
+    expect(svg).toContain('rotate(154.2857)');
   });
 });

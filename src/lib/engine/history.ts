@@ -1,10 +1,11 @@
-import { SECTION_IDS } from '@/lib/geometry/constants';
+import { SECTION_IDS, type PolygonModelId } from '@/lib/geometry/constants';
 import type { SectionAsset, SectionState, StudioState, TileSettings } from './types';
 
 /**
- * Snapshot of undoable artwork & tiling properties (excludes UI-only fields like viewMode).
+ * Snapshot of undoable artwork, model & tiling properties (excludes UI-only fields like viewMode).
  */
 export interface HistorySnapshot {
+  modelId: PolygonModelId;
   sections: Record<(typeof SECTION_IDS)[number], SectionState>;
   backgroundColor: string;
   tile: TileSettings;
@@ -30,6 +31,7 @@ export function captureSnapshot(state: StudioState): HistorySnapshot {
     };
   }
   return {
+    modelId: state.modelId,
     sections,
     backgroundColor: state.backgroundColor,
     tile: { ...state.tile },
@@ -46,6 +48,7 @@ export function applySnapshot(state: StudioState, snapshot: HistorySnapshot): St
   }
   return {
     ...state,
+    modelId: snapshot.modelId,
     sections,
     backgroundColor: snapshot.backgroundColor,
     tile: { ...snapshot.tile },
@@ -53,6 +56,7 @@ export function applySnapshot(state: StudioState, snapshot: HistorySnapshot): St
 }
 
 export function snapshotsEqual(a: HistorySnapshot, b: HistorySnapshot): boolean {
+  if (a.modelId !== b.modelId) return false;
   if (a.backgroundColor !== b.backgroundColor) return false;
   if (
     a.tile.scale !== b.tile.scale ||

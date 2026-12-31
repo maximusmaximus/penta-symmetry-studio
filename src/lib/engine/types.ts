@@ -1,4 +1,4 @@
-import { SECTION_IDS, type SectionId } from '@/lib/geometry/constants';
+import { SECTION_IDS, type PolygonModelId, type SectionId } from '@/lib/geometry/constants';
 
 export interface ImageTransform {
   /** Normalized offset relative to section bounding box width/height. */
@@ -105,12 +105,52 @@ export const TILE_ALIGN_PRESETS: readonly TileAlignPreset[] = [
 ];
 
 export interface StudioState {
+  modelId: PolygonModelId;
   sections: Record<SectionId, SectionState>;
   activeSection: SectionId;
   showGuides: boolean;
   backgroundColor: string;
   viewMode: ViewMode;
   tile: TileSettings;
+}
+
+function clampUnit(value: unknown, fallback: number, min: number, max: number): number {
+  const num = Number(value);
+  if (!Number.isFinite(num)) return fallback;
+  return Math.max(min, Math.min(max, num));
+}
+
+/**
+ * Safely hydrates saved tiling settings (supports legacy records that only stored `gap`).
+ */
+export function normalizeTileSettings(raw: unknown): TileSettings {
+  if (!raw || typeof raw !== 'object') return { ...DEFAULT_TILE_SETTINGS };
+  const src = raw as Record<string, unknown>;
+  const layout: TileLayout =
+    src.layout === 'interlock' ||
+    src.layout === 'aligned' ||
+    src.layout === 'mirror' ||
+    src.layout === 'turn'
+      ? src.layout
+      : DEFAULT_TILE_SETTINGS.layout;
+  const legacyGap = clampUnit(src.gap, DEFAULT_TILE_SETTINGS.gapX, -0.5, 0.5);
+  const gapX = src.gapX !== undefined ? clampUnit(src.gapX, legacyGap, -0.5, 0.5) : legacyGap;
+  const gapY = src.gapY !== undefined ? clampUnit(src.gapY, legacyGap, -0.5, 0.5) : legacyGap;
+  const gapLinked =
+    typeof src.gapLinked === 'boolean' ? src.gapLinked : Math.abs(gapX - gapY) < 0.001;
+
+  return {
+    scale: clampUnit(src.scale, DEFAULT_TILE_SETTINGS.scale, 0.15, 1.0),
+    layout,
+    offsetX: clampUnit(src.offsetX, 0, -20, 20),
+    offsetY: clampUnit(src.offsetY, 0, -20, 20),
+    gapX,
+    gapY,
+    gapLinked,
+    rowShift: clampUnit(src.rowShift, 0, -0.5, 0.5),
+    colShift: clampUnit(src.colShift, 0, -0.5, 0.5),
+    rotationDeg: clampUnit(src.rotationDeg, 0, -180, 180),
+  };
 }
 
 export function createInitialStudioState(): StudioState {
@@ -122,6 +162,7 @@ export function createInitialStudioState(): StudioState {
     };
   }
   return {
+    modelId: 'pentagon',
     sections,
     activeSection: 'purple',
     showGuides: true,

@@ -15,10 +15,10 @@ const DOC_SECTIONS: readonly {
   {
     heading: 'Composition & Layers',
     items: [
-      'Uses the exact Lean-verified 4-part congruent regular pentagon dissection: 28 components and 2 interior holes per part (exact 25.00% area each), related by left-right reflection and 4π/5 (144°) rotation.',
-      'Tap any shape on the canvas, click a color circle in the bottom bar, or press 1-4 to select a layer (Purple, Gold, Red, Teal).',
+      'Switch between three exact Lean-verified 4-part dissections in the top-left header: Pentagon (5, 4π/5), Heptagon (7, 6π/7), and Nonagon (9, 8π/9).',
+      'Every model splits into 4 mutually congruent layers (Purple, Gold, Red, Teal — exact 25.00% area each), related by left-right reflection and (n-1)π/n rotation.',
+      'Tap any shape on the canvas, click a color circle in the bottom bar, or press 1-4 to select a layer.',
       'The Upload icon flashes in the active layer color so you know where to add an image. You can also drag and drop a file directly onto any shape.',
-      'Each uploaded image masks cleanly through every polygon shard belonging to that layer.',
       'When a layer has an image, an X button appears over the top-left of its color circle so you can clear it in one tap.',
     ],
   },
@@ -27,16 +27,16 @@ const DOC_SECTIONS: readonly {
     items: [
       'Drag on the canvas to pan the selected layer image.',
       'Pinch with two fingers to zoom and twist with two fingers to rotate that layer simultaneously on touchscreens.',
-      'Use mouse scroll to zoom, Shift + scroll to rotate, or open Adjust for Scale, Rotate, Reset, and Canvas background color.',
+      'Use mouse scroll to zoom, Shift + scroll to rotate, or open Adjust for Scale, Rotate, Reset, and Canvas background color. Double-click sliders to reset.',
     ],
   },
   {
-    heading: 'Pentagon Tiling & Alignment',
+    heading: 'Tiling & Alignment',
     items: [
       'Switch between Single and Tile using the pill above the bottom menu, or press the Check button (Enter) when finished composing.',
-      'Choose Interlock (alternating upright and 180° inverted pentagons touching along parallel edges), Upright, Mirror (left-right reflection per row), or Turn 4π/5 (144° rotational repeat).',
+      'Choose Interlock (alternating upright and 180° inverted polygons touching along parallel edges), Upright, Mirror (left-right reflection per row), or Turn (rotational repeat matching 4π/5, 6π/7, or 8π/9).',
       'Snap instantly to golden-ratio presets: Flush (0%), Golden (-19%), Drop (50% row stagger), Overlap (-38% / -25%), or Airy (+18%).',
-      'Adjust Scale (15%-100%), linked or unlinked Gap X and Gap Y (-50% overlap to +50% spacing), alternate Row Shift and Col Shift (-50% to +50%), and overall Rotate (-180° to 180°).',
+      'Adjust Scale (15%-100%), linked or unlinked Gap X and Gap Y (-50% overlap to +50% spacing), alternate Row Shift and Col Shift (-50% to +50%), and overall Rotate (-180° to 180°). Double-click any spacing, shift, or Rotate slider to reset it to 0.',
       'Drag to shift the pattern, or pinch, twist, and scroll directly on the tiled canvas.',
     ],
   },
@@ -53,7 +53,7 @@ const DOC_SECTIONS: readonly {
     items: [
       'Sign in with Google to save your designs online and publish them to the Community gallery.',
       'Toggle Public to publish on the site or Private to keep a piece under Mine.',
-      'Your saved art can be reopened onto the canvas and remixed anytime.',
+      'Saved pieces store your active polygon model (5, 7, or 9), Single/Tile view, and all spacing/alignment settings so reopening restores the exact composition.',
     ],
   },
   {

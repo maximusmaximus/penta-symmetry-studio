@@ -1,5 +1,5 @@
-import type { ImageTransform } from '@/lib/engine/types';
-import type { SectionId } from '@/lib/geometry/constants';
+import type { ImageTransform, TileSettings, ViewMode } from '@/lib/engine/types';
+import type { PolygonModelId, SectionId } from '@/lib/geometry/constants';
 
 export interface StoredLocalDesign {
   id: string;
@@ -9,6 +9,9 @@ export interface StoredLocalDesign {
   isPublic: boolean;
   createdAt: number;
   backgroundColor: string;
+  modelId?: PolygonModelId;
+  viewMode?: ViewMode;
+  tile?: TileSettings;
   previewDataUrl: string;
   sectionConfigs: Partial<
     Record<

@@ -16,6 +16,9 @@ export const CONGRUENCE_ROTATION_DEG = 144; // 4π/5
 export const CONGRUENCE_ROTATION_RAD = (4 * Math.PI) / 5;
 export const POLYGON_DISSECTION_REPO_URL = 'https://github.com/dtq1997/polygon-dissection';
 
+export const MODEL_IDS = ['pentagon', 'heptagon', 'nonagon'] as const;
+export type PolygonModelId = (typeof MODEL_IDS)[number];
+
 export const SECTION_IDS = ['purple', 'gold', 'red', 'teal'] as const;
 export type SectionId = (typeof SECTION_IDS)[number];
 

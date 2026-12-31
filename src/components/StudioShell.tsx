@@ -43,9 +43,10 @@ import {
   saveDesign,
   type DesignRecord,
 } from '@/lib/firebase/gallery';
-import { SECTION_IDS, type SectionId } from '@/lib/geometry/constants';
+import { MODEL_IDS, SECTION_IDS, type PolygonModelId, type SectionId } from '@/lib/geometry/constants';
 import { FUNDAMENTAL_DOMAINS } from '@/lib/geometry/domains';
-import { Info } from 'lucide-react';
+import { isModelReady, loadDissectionModel, POLYGON_MODELS } from '@/lib/geometry/models';
+import { Info, Loader2 } from 'lucide-react';
 import { AuthMenu } from './AuthMenu';
 import { useAuth } from './AuthProvider';
 import { ExportMenu, type ExportFormat } from './ExportMenu';
@@ -81,6 +82,7 @@ export function StudioShell() {
 
   const [galleryOpen, setGalleryOpen] = useState(false);
   const [docsOpen, setDocsOpen] = useState(false);
+  const [loadingModel, setLoadingModel] = useState<PolygonModelId | null>(null);
   const [galleryTab, setGalleryTab] = useState<'community' | 'mine'>('community');
   const [galleryItems, setGalleryItems] = useState<DesignRecord[]>([]);
   const [galleryLoading, setGalleryLoading] = useState(false);
@@ -257,6 +259,27 @@ export function StudioShell() {
     setState((prev) => ({ ...prev, viewMode: 'tile' }));
   }, []);
 
+  const handleChangeModel = useCallback(
+    async (nextId: PolygonModelId) => {
+      if (stateRef.current.modelId === nextId || loadingModel) return;
+      if (!isModelReady(nextId)) {
+        setLoadingModel(nextId);
+        try {
+          await loadDissectionModel(nextId);
+        } catch {
+          notify(`Could not load ${POLYGON_MODELS[nextId].label} model`);
+          setLoadingModel(null);
+          return;
+        } finally {
+          setLoadingModel(null);
+        }
+      }
+      recordHistoryPoint();
+      setState((prev) => ({ ...prev, modelId: nextId }));
+    },
+    [loadingModel, notify, recordHistoryPoint],
+  );
+
   const handleExitTileView = useCallback(() => {
     setOpenPanel(null);
     setState((prev) => ({ ...prev, viewMode: 'compose' }));
@@ -270,6 +293,9 @@ export function StudioShell() {
       const isTiled = stateRef.current.viewMode === 'tile';
       const labelSuffix = isTiled ? ' (tiled)' : '';
       try {
+        if (stateRef.current.modelId !== 'pentagon') {
+          await loadDissectionModel(stateRef.current.modelId);
+        }
         if (format === 'pdf') {
           const res = await exportPdf(stateRef.current, setExportProgress, spec);
           notify(`PDF saved${labelSuffix} · ${res.actualWidth}×${res.actualHeight}`);
@@ -410,6 +436,9 @@ export function StudioShell() {
           }
           return {
             ...prev,
+            modelId: loaded.modelId,
+            viewMode: loaded.viewMode,
+            tile: loaded.tile,
             backgroundColor: loaded.backgroundColor,
             sections: nextSections,
           };
@@ -532,7 +561,40 @@ export function StudioShell() {
             <polygon points="12,2 21.5,8.9 12,12" fill="#E0A22E" />
             <polygon points="12,12 21.5,8.9 17.9,20.1" fill="#D34754" />
           </svg>
-          <span className="text-xs font-semibold tracking-wide text-white">Penta</span>
+          <span className="text-xs font-semibold tracking-wide text-white">
+            {POLYGON_MODELS[state.modelId].label}
+          </span>
+          <span className="h-3.5 w-px bg-white/15" aria-hidden="true" />
+          <div role="radiogroup" aria-label="Polygon dissection model" className="flex items-center gap-0.5">
+            {MODEL_IDS.map((id) => {
+              const meta = POLYGON_MODELS[id];
+              const selected = state.modelId === id;
+              const isBusy = loadingModel === id;
+              return (
+                <button
+                  key={id}
+                  type="button"
+                  role="radio"
+                  aria-checked={selected}
+                  disabled={loadingModel !== null}
+                  aria-label={`${meta.label} (${meta.sides} sides, ${meta.rotationLabel})`}
+                  title={`${meta.label} · ${meta.rotationLabel}`}
+                  onClick={() => void handleChangeModel(id)}
+                  className={`flex h-6 min-w-6 items-center justify-center rounded-full px-1.5 text-[11px] font-medium tabular-nums transition focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-teal-400 disabled:opacity-60 ${
+                    selected
+                      ? 'bg-teal-400 text-zinc-950'
+                      : 'text-zinc-300 hover:bg-white/15 hover:text-white'
+                  }`}
+                >
+                  {isBusy ? (
+                    <Loader2 className="h-3 w-3 animate-spin" aria-hidden="true" />
+                  ) : (
+                    meta.shortLabel
+                  )}
+                </button>
+              );
+            })}
+          </div>
           <button
             type="button"
             onClick={() => {
@@ -578,6 +640,7 @@ export function StudioShell() {
 
         {state.viewMode === 'tile' && openPanel === null && (
           <TileControls
+            modelId={state.modelId}
             tile={state.tile}
             onStartGesture={recordHistoryPoint}
             onChangeTile={handleUpdateTile}
@@ -620,6 +683,7 @@ export function StudioShell() {
         />
 
         <FloatingToolbar
+          modelId={state.modelId}
           viewMode={state.viewMode}
           activeSection={state.activeSection}
           filledSections={filledSections}

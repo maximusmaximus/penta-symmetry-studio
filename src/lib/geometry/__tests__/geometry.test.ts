@@ -12,7 +12,8 @@ import {
   computeRegularPentagonArea,
   getSectionSvgPathD,
 } from '../domains';
-import { hitTestSection, isInsidePentagon, mirrorSectionId, rotatePoint4PiOver5 } from '../symmetry';
+import { POLYGON_MODELS, mapPointToTealPrototype, registerDissectionModel } from '../models';
+import { hitTestSection, isInsidePentagon, isInsidePolygonModel, mirrorSectionId, rotatePoint4PiOver5 } from '../symmetry';
 
 describe('geometry constants', () => {
   it('locks print export dimensions to 11x11 inches @ 350 DPI', () => {
@@ -78,5 +79,28 @@ describe('layer hit-testing and exact isometry relationships', () => {
     expect(hitTestSection(purplePt.x, purplePt.y)).toBe('purple');
     const goldPt = rotatePoint4PiOver5({ x: 0.15, y: 0.72 }, 'ccw');
     expect(hitTestSection(goldPt.x, goldPt.y)).toBe('gold');
+  });
+
+  it('computes exact flush metrics and layer inverse mapping for heptagon (7) and nonagon (9)', () => {
+    for (const [id, sides] of [['heptagon', 7], ['nonagon', 9]] as const) {
+      const m = POLYGON_MODELS[id];
+      expect(m.sides).toBe(sides);
+      expect(Math.hypot(m.edgeDx, m.edgeDy)).toBeCloseTo(2 * m.apothem, 6);
+      expect(isInsidePolygonModel(0, 0, id)).toBe(true);
+      expect(isInsidePolygonModel(1.5, 0, id)).toBe(false);
+    }
+
+    const fakeModel = {
+      id: 'heptagon' as const,
+      sides: 7,
+      angleDeg: -154.285714,
+      pivot: [-0.1084709, -0.0247578] as const,
+      d: 'M0.25 0.25L0.45 0.25L0.45 0.45L0.25 0.45Z',
+    };
+    registerDissectionModel(fakeModel);
+    expect(mapPointToTealPrototype(fakeModel, 'teal', 0.1, 0.2)).toEqual([0.1, 0.2]);
+    expect(mapPointToTealPrototype(fakeModel, 'red', -0.1, 0.2)).toEqual([0.1, 0.2]);
+    expect(hitTestSection(0.35, 0.35, 'heptagon')).toBe('teal');
+    expect(hitTestSection(-0.35, 0.35, 'heptagon')).toBe('red');
   });
 });

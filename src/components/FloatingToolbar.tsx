@@ -15,8 +15,9 @@ import {
   X,
 } from 'lucide-react';
 import type { TileLayout, ViewMode } from '@/lib/engine/types';
-import { SECTION_IDS, type SectionId } from '@/lib/geometry/constants';
+import { SECTION_IDS, type PolygonModelId, type SectionId } from '@/lib/geometry/constants';
 import { FUNDAMENTAL_DOMAINS } from '@/lib/geometry/domains';
+import { POLYGON_MODELS } from '@/lib/geometry/models';
 
 function InterlockPentagonIcon({ className }: { className?: string }) {
   return (
@@ -28,6 +29,7 @@ function InterlockPentagonIcon({ className }: { className?: string }) {
 }
 
 interface FloatingToolbarProps {
+  modelId: PolygonModelId;
   viewMode: ViewMode;
   activeSection: SectionId;
   filledSections: Record<SectionId, boolean>;
@@ -61,6 +63,7 @@ const TILE_LAYOUTS: readonly {
 ];
 
 export function FloatingToolbar({
+  modelId,
   viewMode,
   activeSection,
   filledSections,
@@ -260,14 +263,16 @@ export function FloatingToolbar({
           <div className="flex items-center gap-1" role="radiogroup" aria-label="Pentagon tile layout">
             {TILE_LAYOUTS.map(({ id, label, renderIcon }) => {
               const selected = tileLayout === id;
+              const resolvedLabel =
+                id === 'turn' ? `Turn ${POLYGON_MODELS[modelId].rotationLabel}` : label;
               return (
                 <button
                   key={id}
                   type="button"
                   role="radio"
                   aria-checked={selected}
-                  aria-label={label}
-                  title={label}
+                  aria-label={resolvedLabel}
+                  title={resolvedLabel}
                   onClick={() => onChangeTileLayout(id)}
                   className={`flex h-8 w-8 items-center justify-center rounded-full transition focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-teal-400 sm:h-9 sm:w-9 ${
                     selected

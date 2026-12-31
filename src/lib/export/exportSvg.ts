@@ -5,12 +5,17 @@ import {
   getTileCellRotationDeg,
 } from '@/lib/engine/renderer';
 import type { ImageTransform, StudioState, TileSettings } from '@/lib/engine/types';
-import { RENDER_ORDER, SECTION_IDS, type SectionId } from '@/lib/geometry/constants';
+import { RENDER_ORDER, SECTION_IDS, type PolygonModelId, type SectionId } from '@/lib/geometry/constants';
 import {
   FUNDAMENTAL_DOMAINS,
-  PENTAGON_OUTER_VERTICES,
   getSectionSvgPathD,
 } from '@/lib/geometry/domains';
+import {
+  POLYGON_MODELS,
+  getLoadedDissectionModel,
+  getLoadedLayerTransformAttr,
+  loadDissectionModel,
+} from '@/lib/geometry/models';
 import { triggerBlobDownload } from './download';
 import { DEFAULT_EXPORT_SPEC, type ResolvedExportSpec } from './options';
 
@@ -22,6 +27,7 @@ export interface SvgSectionPayload {
 }
 
 export interface BuildSvgOptions {
+  modelId?: PolygonModelId;
   backgroundColor: string;
   includeGuides?: boolean;
   sections: Partial<Record<SectionId, SvgSectionPayload>>;
@@ -46,6 +52,9 @@ function escapeXml(value: string): string {
  * <pattern> supporting negative gap overlap and rotation.
  */
 export function buildSymmetrySvg(options: BuildSvgOptions): string {
+  const modelId: PolygonModelId = options.modelId ?? 'pentagon';
+  const modelMeta = POLYGON_MODELS[modelId];
+  const loadedModel = modelId !== 'pentagon' ? getLoadedDissectionModel(modelId) : null;
   const widthIn = options.widthIn ?? DEFAULT_EXPORT_SPEC.widthIn;
   const heightIn = options.heightIn ?? DEFAULT_EXPORT_SPEC.heightIn;
   const widthPt = Math.round(widthIn * 72 * 100) / 100;
@@ -53,7 +62,7 @@ export function buildSymmetrySvg(options: BuildSvgOptions): string {
   const minPt = Math.min(widthPt, heightPt);
   const centerX = widthPt / 2;
   const centerY = heightPt / 2;
-  const frame = getPentagonFrame(widthPt, heightPt, 0.44);
+  const frame = getPentagonFrame(widthPt, heightPt, 0.44, modelId);
   const scale = frame.scale;
   const originX = frame.originX;
   const originY = frame.originY;
@@ -62,7 +71,15 @@ export function buildSymmetrySvg(options: BuildSvgOptions): string {
     options.backgroundColor.toLowerCase() === '#ffffff' ||
     options.backgroundColor.toLowerCase() === '#f5f0e8';
 
+  const basePolyDef = loadedModel
+    ? `    <path id="poly-base" d="${loadedModel.d}" />\n`
+    : '';
+
   const clipDefs = SECTION_IDS.map((id) => {
+    if (loadedModel) {
+      const xf = getLoadedLayerTransformAttr(loadedModel, id, originX, originY, scale);
+      return `    <clipPath id="clip-${id}" clipPathUnits="userSpaceOnUse">\n      <use href="#poly-base" transform="${xf}" clip-rule="evenodd" />\n    </clipPath>`;
+    }
     const d = getSectionSvgPathD(id, scale, originX, originY);
     return `    <clipPath id="clip-${id}" clipPathUnits="userSpaceOnUse">\n      <path d="${d}" clip-rule="evenodd" />\n    </clipPath>`;
   }).join('\n');
@@ -73,10 +90,9 @@ export function buildSymmetrySvg(options: BuildSvgOptions): string {
   for (const id of RENDER_ORDER) {
     const payload = options.sections[id];
     const domain = FUNDAMENTAL_DOMAINS[id];
-    const d = getSectionSvgPathD(id, scale, originX, originY);
 
     if (payload?.dataUrl) {
-      const bounds = domain.fitBounds;
+      const bounds = modelMeta.bounds;
       const cx = originX + (bounds.minX + bounds.width / 2) * scale;
       const cy = originY + (bounds.minY + bounds.height / 2) * scale;
       const boxW = bounds.width * scale;
@@ -109,7 +125,13 @@ export function buildSymmetrySvg(options: BuildSvgOptions): string {
       layerGroups.push(
         `  <g id="layer-${id}" data-name="${escapeXml(domain.psdName)}" clip-path="url(#clip-${id})">\n    <use href="#img-${id}" transform="${imgTransform}" />\n  </g>`,
       );
+    } else if (loadedModel) {
+      const xf = getLoadedLayerTransformAttr(loadedModel, id, originX, originY, scale);
+      layerGroups.push(
+        `  <g id="layer-${id}" data-name="${escapeXml(domain.psdName)}">\n    <use href="#poly-base" transform="${xf}" fill="${domain.color}" fill-rule="evenodd" />\n  </g>`,
+      );
     } else {
+      const d = getSectionSvgPathD(id, scale, originX, originY);
       layerGroups.push(
         `  <g id="layer-${id}" data-name="${escapeXml(domain.psdName)}">\n    <path d="${d}" fill="${domain.color}" fill-rule="evenodd" />\n  </g>`,
       );
@@ -119,14 +141,17 @@ export function buildSymmetrySvg(options: BuildSvgOptions): string {
   let guidesGroup = '';
   if (options.includeGuides !== false && !options.tile) {
     const stroke = isLightBg ? 'rgba(15,23,42,0.28)' : 'rgba(255,255,255,0.52)';
-    const layerLines = SECTION_IDS.map((id) => {
-      const d = getSectionSvgPathD(id, scale, originX, originY);
-      return `    <path d="${d}" />`;
-    }).join('\n');
-    const outerPts = PENTAGON_OUTER_VERTICES.map(
-      (p) => `${(originX + p.x * scale).toFixed(2)},${(originY + p.y * scale).toFixed(2)}`,
-    ).join(' ');
-    guidesGroup = `\n  <g id="layer-guides" data-name="Guides" fill="none" stroke="${stroke}" stroke-width="0.75" stroke-linejoin="round">\n${layerLines}\n    <polygon points="${outerPts}" stroke-width="1" />\n  </g>`;
+    const layerLines =
+      modelId === 'pentagon'
+        ? SECTION_IDS.map((id) => {
+            const d = getSectionSvgPathD(id, scale, originX, originY);
+            return `    <path d="${d}" />\n`;
+          }).join('')
+        : '';
+    const outerPts = modelMeta.outerVertices
+      .map((p) => `${(originX + p.x * scale).toFixed(2)},${(originY + p.y * scale).toFixed(2)}`)
+      .join(' ');
+    guidesGroup = `\n  <g id="layer-guides" data-name="Guides" fill="none" stroke="${stroke}" stroke-width="0.75" stroke-linejoin="round">\n${layerLines}    <polygon points="${outerPts}" stroke-width="1" />\n  </g>`;
   }
 
   const imageDefsBlock = imageDefs.length > 0 ? `\n${imageDefs.join('\n')}` : '';
@@ -142,7 +167,7 @@ export function buildSymmetrySvg(options: BuildSvgOptions): string {
       periodCols,
       periodRows,
       isMirror,
-    } = getPentagonLatticeMetrics(minPt, options.tile);
+    } = getPentagonLatticeMetrics(minPt, options.tile, modelId);
     const motifScale = radius / scale;
     const patW = dx * periodCols;
     const patH = dy * periodRows;
@@ -168,14 +193,14 @@ export function buildSymmetrySvg(options: BuildSvgOptions): string {
 
       for (let col = minCol; col <= maxCol; col++) {
         const isOddCol = Math.abs(col) % 2 === 1;
-        const angleDeg = getTileCellRotationDeg(options.tile.layout, col, row);
+        const angleDeg = getTileCellRotationDeg(options.tile.layout, col, row, modelId);
         const cx = col * dx + oddRowOffsetX;
         const cy = rowBaseY + (isOddCol ? invShiftY + colShiftPx : 0);
         if (cx + radius < 0 || cx - radius > patW || cy + radius < 0 || cy - radius > patH) {
           continue;
         }
         const parts = [`translate(${cx.toFixed(3)} ${cy.toFixed(3)})`];
-        if (angleDeg !== 0) parts.push(`rotate(${angleDeg})`);
+        if (angleDeg !== 0) parts.push(`rotate(${angleDeg.toFixed(4).replace(/\.?0+$/, '')})`);
         if (flipX) parts.push('scale(-1 1)');
         instances.push(`      <use href="#penta-motif" transform="${parts.join(' ')}" />`);
       }
@@ -183,9 +208,9 @@ export function buildSymmetrySvg(options: BuildSvgOptions): string {
 
     return `<?xml version="1.0" encoding="UTF-8"?>
 <svg xmlns="http://www.w3.org/2000/svg" width="${widthIn}in" height="${heightIn}in" viewBox="0 0 ${widthPt} ${heightPt}">
-  <title>Penta Symmetry Studio Pentagon Tiled Pattern (${widthIn}x${heightIn} in)</title>
+  <title>Penta Symmetry Studio ${modelMeta.label} Tiled Pattern (${widthIn}x${heightIn} in)</title>
   <defs>
-${clipDefs}${imageDefsBlock}
+${basePolyDef}${clipDefs}${imageDefsBlock}
     <g id="penta-tile-unit">
 ${layerGroups.join('\n')}
     </g>
@@ -196,7 +221,7 @@ ${layerGroups.join('\n')}
 ${instances.join('\n')}
     </pattern>
   </defs>
-  <g id="layer-tiled" data-name="Pentagon Tiled Pattern">
+  <g id="layer-tiled" data-name="${modelMeta.label} Tiled Pattern">
     <rect x="0" y="0" width="${widthPt}" height="${heightPt}" fill="${escapeXml(options.backgroundColor)}" />
     <rect x="0" y="0" width="${widthPt}" height="${heightPt}" fill="url(#penta-tile-pattern)" />
   </g>
@@ -206,9 +231,9 @@ ${instances.join('\n')}
 
   return `<?xml version="1.0" encoding="UTF-8"?>
 <svg xmlns="http://www.w3.org/2000/svg" width="${widthIn}in" height="${heightIn}in" viewBox="0 0 ${widthPt} ${heightPt}">
-  <title>Penta Symmetry Studio Pattern (${widthIn}x${heightIn} in)</title>
+  <title>Penta Symmetry Studio ${modelMeta.label} Pattern (${widthIn}x${heightIn} in)</title>
   <defs>
-${clipDefs}${imageDefsBlock}
+${basePolyDef}${clipDefs}${imageDefsBlock}
   </defs>
   <g id="layer-background" data-name="Background">
     <rect x="0" y="0" width="${widthPt}" height="${heightPt}" fill="${escapeXml(options.backgroundColor)}" />
@@ -223,6 +248,9 @@ export async function exportSvg(
   onProgress?: (progress: number) => void,
   spec: ResolvedExportSpec = DEFAULT_EXPORT_SPEC,
 ): Promise<{ filename: string }> {
+  if (state.modelId !== 'pentagon') {
+    await loadDissectionModel(state.modelId);
+  }
   const sections: Partial<Record<SectionId, SvgSectionPayload>> = {};
 
   for (let i = 0; i < SECTION_IDS.length; i++) {
@@ -248,6 +276,7 @@ export async function exportSvg(
   }
 
   const svg = buildSymmetrySvg({
+    modelId: state.modelId,
     backgroundColor: state.backgroundColor,
     includeGuides: state.showGuides,
     sections,
@@ -258,7 +287,8 @@ export async function exportSvg(
 
   const blob = new Blob([svg], { type: 'image/svg+xml;charset=utf-8' });
   const suffix = state.viewMode === 'tile' ? '-tiled' : '';
-  const filename = `penta-symmetry${suffix}-${spec.filenameSize}.svg`;
+  const modelPrefix = state.modelId === 'pentagon' ? 'penta' : state.modelId;
+  const filename = `${modelPrefix}-symmetry${suffix}-${spec.filenameSize}.svg`;
   triggerBlobDownload(blob, filename);
   onProgress?.(1);
   return { filename };

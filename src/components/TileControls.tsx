@@ -6,9 +6,12 @@ import {
   TILE_ALIGN_PRESETS,
   type TileSettings,
 } from '@/lib/engine/types';
+import type { PolygonModelId } from '@/lib/geometry/constants';
+import { POLYGON_MODELS } from '@/lib/geometry/models';
 import { InfoPopover } from './InfoPopover';
 
 interface TileControlsProps {
+  modelId: PolygonModelId;
   tile: TileSettings;
   onStartGesture: () => void;
   onChangeTile: (patch: Partial<TileSettings>) => void;
@@ -24,11 +27,13 @@ function CenteredSlider({
   value,
   onStartGesture,
   onChange,
+  onDoubleClickReset,
 }: {
   ariaLabel: string;
   value: number;
   onStartGesture: () => void;
   onChange: (next: number) => void;
+  onDoubleClickReset: () => void;
 }) {
   return (
     <div className="relative flex items-center">
@@ -42,9 +47,11 @@ function CenteredSlider({
         max={0.5}
         step={0.01}
         aria-label={ariaLabel}
+        title="Double-click to reset to 0%"
         value={value}
         onPointerDown={onStartGesture}
         onKeyDown={onStartGesture}
+        onDoubleClick={onDoubleClickReset}
         onChange={(e) => onChange(Number(e.target.value))}
         className="relative h-1.5 w-full cursor-pointer appearance-none rounded-full bg-white/15 accent-teal-400"
       />
@@ -52,7 +59,8 @@ function CenteredSlider({
   );
 }
 
-export function TileControls({ tile, onStartGesture, onChangeTile }: TileControlsProps) {
+export function TileControls({ modelId, tile, onStartGesture, onChangeTile }: TileControlsProps) {
+  const modelMeta = POLYGON_MODELS[modelId];
   const avgFactor = Math.max(0.5, 1 + (tile.gapX + tile.gapY) / 2);
   const repeatsApprox = (1 / Math.max(0.12, tile.scale * avgFactor))
     .toFixed(1)
@@ -72,6 +80,39 @@ export function TileControls({ tile, onStartGesture, onChangeTile }: TileControl
     } else {
       onChangeTile({ gapY: next });
     }
+  };
+
+  const resetGapX = () => {
+    onStartGesture();
+    if (tile.gapLinked) {
+      onChangeTile({ gapX: 0, gapY: 0 });
+    } else {
+      onChangeTile({ gapX: 0 });
+    }
+  };
+
+  const resetGapY = () => {
+    onStartGesture();
+    if (tile.gapLinked) {
+      onChangeTile({ gapX: 0, gapY: 0 });
+    } else {
+      onChangeTile({ gapY: 0 });
+    }
+  };
+
+  const resetRowShift = () => {
+    onStartGesture();
+    onChangeTile({ rowShift: 0 });
+  };
+
+  const resetColShift = () => {
+    onStartGesture();
+    onChangeTile({ colShift: 0 });
+  };
+
+  const resetRotation = () => {
+    onStartGesture();
+    onChangeTile({ rotationDeg: 0 });
   };
 
   const toggleLink = () => {
@@ -132,12 +173,12 @@ export function TileControls({ tile, onStartGesture, onChangeTile }: TileControl
         </button>
 
         <InfoPopover
-          title="Pentagon Alignment"
+          title={`${modelMeta.label} Alignment`}
           items={[
             'Drag to shift the pattern; pinch to scale and twist to rotate.',
-            'Presets snap to exact pentagon ratios: Flush (0%), Golden (-19%), Drop (50% row), Overlap (-38% / -25%), and Airy (+18%).',
-            'Unlink X/Y to tune horizontal and vertical spacing separately down to -50% overlap.',
-            'Row and Col sliders stagger alternating rows and columns; Turn 4π/5 rotates tiles by 144 deg.',
+            'Presets snap to exact ratios: Flush (0%), Golden (-19%), Drop (50% row), Overlap (-38% / -25%), and Airy (+18%).',
+            'Unlink X/Y to tune horizontal and vertical spacing separately. Double-click any spacing, shift, or Rotate slider to reset it to 0.',
+            `Turn rotates adjacent tiles by ${modelMeta.rotationLabel}.`,
           ]}
         />
       </div>
@@ -185,6 +226,7 @@ export function TileControls({ tile, onStartGesture, onChangeTile }: TileControl
             value={tile.gapX}
             onStartGesture={onStartGesture}
             onChange={handleGapX}
+            onDoubleClickReset={resetGapX}
           />
         </label>
 
@@ -219,6 +261,7 @@ export function TileControls({ tile, onStartGesture, onChangeTile }: TileControl
             value={tile.gapY}
             onStartGesture={onStartGesture}
             onChange={handleGapY}
+            onDoubleClickReset={resetGapY}
           />
         </label>
       </div>
@@ -237,6 +280,7 @@ export function TileControls({ tile, onStartGesture, onChangeTile }: TileControl
             value={tile.rowShift}
             onStartGesture={onStartGesture}
             onChange={(rowShift) => onChangeTile({ rowShift })}
+            onDoubleClickReset={resetRowShift}
           />
         </label>
 
@@ -252,6 +296,7 @@ export function TileControls({ tile, onStartGesture, onChangeTile }: TileControl
             value={tile.colShift}
             onStartGesture={onStartGesture}
             onChange={(colShift) => onChangeTile({ colShift })}
+            onDoubleClickReset={resetColShift}
           />
         </label>
       </div>
@@ -273,9 +318,11 @@ export function TileControls({ tile, onStartGesture, onChangeTile }: TileControl
             max={180}
             step={1}
             aria-label="Tile rotation"
+            title="Double-click to reset to 0°"
             value={tile.rotationDeg}
             onPointerDown={onStartGesture}
             onKeyDown={onStartGesture}
+            onDoubleClick={resetRotation}
             onChange={(e) => onChangeTile({ rotationDeg: Number(e.target.value) })}
             className="relative h-1.5 w-full cursor-pointer appearance-none rounded-full bg-white/15 accent-teal-400"
           />
